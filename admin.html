@@ -133,6 +133,7 @@ button.danger{background:#fdd}
   <button class="tab-btn active" data-tab="spinning">🎣 Спінінг</button>
   <button class="tab-btn" data-tab="float">🪣 Поплавок</button>
   <button class="tab-btn" data-tab="abonements">🎫 Абонементи</button>
+  <button class="tab-btn" data-tab="winter">❄️ Зима</button>
 </div>
 
 <!-- ===== СПІНІНГ ===== -->
@@ -272,6 +273,65 @@ button.danger{background:#fdd}
     <div id="abonList"></div>
   </fieldset>
   <pre id="statusAbon"></pre>
+</div>
+
+<!-- ===== ЗИМА ===== -->
+<div id="tab-winter" class="tab-content">
+
+  <fieldset id="winterSeasonFieldset">
+    <legend>🧊 Сезон зимової риболовлі</legend>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer">
+        <input type="checkbox" id="winterSeasonOpen" style="width:18px;height:18px"> Бронювання відкрите
+      </label>
+      <input type="text" id="winterSeasonMsg" placeholder="Повідомлення, коли закрито (напр. «Чекаємо на надійний лід»)" style="flex:1;min-width:240px;padding:8px 10px;border:1px solid #ccc;border-radius:8px;font-size:14px">
+      <button class="primary" onclick="saveWinterSeason()" style="padding:8px 14px;font-size:13px">💾 Зберегти</button>
+    </div>
+    <p style="font-size:12px;color:#888;margin:8px 0 0">Коли сезон закритий, сторінка <a href="winter" target="_blank">winter</a> показує повідомлення замість форми.</p>
+  </fieldset>
+
+  <div class="float-filter">
+    <strong>📅 Дата:</strong>
+    <div style="position:relative;display:inline-block">
+      <div id="winterDateDisplay"
+        style="padding:8px 10px;border:1px solid #ccc;border-radius:8px;font-size:14px;background:#fff;cursor:pointer;min-width:140px;padding-right:32px"></div>
+      <input type="date" id="winterDate" style="position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;z-index:2">
+    </div>
+    <button class="secondary" onclick="shiftWinterDate(-1)">◀ Попередній</button>
+    <button class="secondary" onclick="setWinterDate(todayStr)">Сьогодні</button>
+    <button class="secondary" onclick="shiftWinterDate(1)">Наступний ▶</button>
+  </div>
+
+  <div id="winterDayBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:10px;margin-bottom:12px"></div>
+
+  <div id="winterStats" class="stats-bar"></div>
+
+  <fieldset>
+    <legend>➕ Додати бронювання</legend>
+    <div class="manual-form">
+      <input type="text" id="wName" placeholder="Імʼя">
+      <input type="tel" id="wPhone" placeholder="Телефон">
+      <select id="wType" style="padding:6px 8px;border:1px solid #ccc;border-radius:6px;font-size:13px"></select>
+      <label style="font-size:13px;display:flex;align-items:center;gap:5px">🚩 Жерлиці (2 озеро)
+        <input type="number" id="wZ" min="0" max="5" value="0" style="width:60px">
+      </label>
+      <select id="wPay" style="padding:6px 8px;border:1px solid #ccc;border-radius:6px;font-size:13px">
+        <option value="">⏳ Не оплачено</option>
+        <option value="transfer">🏦 Рахунок ФОП</option>
+        <option value="cash">💵 Готівка</option>
+        <option value="card">💳 Картка</option>
+        <option value="free">🆓 Безкоштовно</option>
+      </select>
+      <strong id="wPricePreview" style="font-size:14px;color:#005356"></strong>
+      <button class="primary" onclick="winterAdminBook()">✅ Додати</button>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend id="winterListLegend">📋 Бронювання</legend>
+    <div id="winterTable"></div>
+  </fieldset>
+  <pre id="statusWinter" style="font-size:12px;color:#555;white-space:pre-wrap"></pre>
 </div>
 
 <script>
@@ -1984,8 +2044,360 @@ db.ref('abonements').on('value', snap=>{
   renderAbonList(data);
 });
 
+/* ============================================================
+   ❄️ ЗИМОВА РИБОЛОВЛЯ
+   ⚙️ Тримай цей блок однаковим з WINTER у winter.html
+   ============================================================ */
+const WINTER = {
+  openWeekdays: [5,6,0],
+  startHour: 8, endHour: 17,
+  rodPrice: 400, comboRodPrice: 200,
+  zPrice: 100, zMax: 5,
+  types: {
+    peaceful: { icon:'🐟', name:'Мирна риба' },
+    predator: { icon:'🎣', name:'Хижак' },
+    none:     { icon:'🚩', name:'Тільки жерлиці (2 озеро)' },
+  },
+};
+const W_PAY = {
+  '':       {icon:'⏳', label:'Не оплачено'},
+  transfer: {icon:'🏦', label:'Рахунок ФОП'},
+  cash:     {icon:'💵', label:'Готівка'},
+  card:     {icon:'💳', label:'Картка'},
+  free:     {icon:'🆓', label:'Безкоштовно'},
+};
+const W_DOW = ['неділя','понеділок','вівторок','середа','четвер','пʼятниця','субота'];
+
+function winterCalcPrice(type, z){
+  const hasRod = type==='peaceful' || type==='predator';
+  const combo  = hasRod && z>=WINTER.zMax;
+  const rod    = hasRod ? (combo ? WINTER.comboRodPrice : WINTER.rodPrice) : 0;
+  return { rod, combo, total: rod + z*WINTER.zPrice };
+}
+const wEsc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const wParse = s => { const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d); };
+const wYmd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function setStatusWinter(t){ const el=$('statusWinter'); if(el) el.textContent=t; }
+
+let winterSettings = {};
+let winterDays = {};
+let winterRows = [];
+let winterRef = null, winterFn = null;
+let winterInited = false;
+
+function winterDayOpen(dateStr){
+  const o = winterDays[dateStr];
+  if(o && o.open===false) return {open:false, reason:o.reason||'Закрито', override:true};
+  if(o && o.open===true)  return {open:true, override:true};
+  return WINTER.openWeekdays.includes(wParse(dateStr).getDay())
+    ? {open:true, override:false} : {open:false, reason:'Не за розкладом', override:false};
+}
+
+function setWinterDate(val){
+  $('winterDate').value = val;
+  setDateDisplay('winterDateDisplay', val);
+  loadWinterBookings();
+}
+// Перехід на попередній/наступний робочий день (за розкладом або відкритий вручну)
+function shiftWinterDate(dir){
+  const d = wParse($('winterDate').value || todayStr);
+  for(let i=0;i<60;i++){
+    d.setDate(d.getDate()+dir);
+    const s = wYmd(d);
+    if(WINTER.openWeekdays.includes(d.getDay()) || winterDays[s]?.open===true){ setWinterDate(s); return; }
+  }
+}
+
+/* --- Сезон --- */
+async function saveWinterSeason(){
+  try{
+    await db.ref('winterSettings').update({
+      seasonOpen: $('winterSeasonOpen').checked,
+      message: $('winterSeasonMsg').value.trim(),
+    });
+    setStatusWinter('✅ Налаштування сезону збережено');
+  }catch(e){ setStatusWinter('Помилка: '+e.message); }
+}
+
+/* --- Статус дня --- */
+function renderWinterDayBar(){
+  const bar = $('winterDayBar'); if(!bar) return;
+  const date = $('winterDate').value;
+  const st = winterDayOpen(date);
+  const season = winterSettings.seasonOpen===true;
+  bar.style.background = (st.open && season) ? '#e3f5e1' : '#fde8e8';
+  const dow = W_DOW[wParse(date).getDay()];
+  let html = `<strong style="font-size:15px">${st.open?'🟢 Відкрито':'🔴 Закрито'}</strong>
+    <span style="color:#555">${formatAdminDate(date)}, ${dow}${!st.open&&st.reason?` · ${wEsc(st.reason)}`:''}${st.override?' · <em>вручну</em>':''}</span>
+    ${!season?'<span style="color:#c0392b;font-weight:600">· сезон закритий, клієнти не можуть бронювати</span>':''}
+    <span style="flex:1"></span>`;
+  if(isAdmin){
+    if(st.open) html += `<button class="danger" onclick="winterCloseDay()" style="padding:6px 12px;font-size:13px">🧊 Закрити день</button>`;
+    else        html += `<button class="primary" onclick="winterSetDay(true)" style="padding:6px 12px;font-size:13px">✅ Відкрити день</button>`;
+    if(st.override) html += `<button class="secondary" onclick="winterSetDay(null)" style="padding:6px 12px;font-size:13px">↺ За розкладом</button>`;
+  }
+  bar.innerHTML = html;
+}
+async function winterCloseDay(){
+  const reason = prompt('Причина закриття (побачать клієнти):', 'Небезпечний лід');
+  if(reason===null) return;
+  await winterSetDay(false, reason.trim());
+}
+async function winterSetDay(open, reason){
+  const date = $('winterDate').value;
+  try{
+    if(open===null) await db.ref(`winterDays/${date}`).remove();
+    else await db.ref(`winterDays/${date}`).set(open ? {open:true} : {open:false, reason: reason||'Закрито'});
+    setStatusWinter(`✅ ${formatAdminDate(date)}: ${open===null?'за розкладом':open?'відкрито':'закрито'}`);
+    if(open===false && winterRows.length)
+      setStatusWinter(`⚠️ День закрито, але на нього є ${winterRows.length} бронювань. Зателефонуйте людям.`);
+  }catch(e){ setStatusWinter('Помилка: '+e.message); }
+}
+
+/* --- Бронювання --- */
+function loadWinterBookings(){
+  const date = $('winterDate').value;
+  if(winterRef && winterFn) winterRef.off('value', winterFn);
+  winterRef = db.ref(`winterBookings/${date}`);
+  winterFn = winterRef.on('value', snap=>{
+    winterRows = [];
+    snap.forEach(c=>{ winterRows.push({key:c.key, ...c.val()}); });
+    winterRows.sort((a,b)=>(a.createdAt||'').localeCompare(b.createdAt||''));
+    renderWinterTable();
+  });
+  renderWinterDayBar();
+}
+
+function renderWinterTable(){
+  const wrap = $('winterTable');
+  const date = $('winterDate').value;
+  $('winterListLegend').textContent = `📋 Бронювання за ${formatAdminDate(date)}`;
+
+  const people   = winterRows.length;
+  const peaceful = winterRows.filter(r=>r.type==='peaceful').length;
+  const predator = winterRows.filter(r=>r.type==='predator').length;
+  const zTotal   = winterRows.reduce((s,r)=>s+(r.zherlytsi||0),0);
+  const sum      = winterRows.reduce((s,r)=>s+(r.payment==='free'?0:(r.price||0)),0);
+  const paid     = winterRows.filter(r=>r.payment).reduce((s,r)=>s+(r.payment==='free'?0:(r.price||0)),0);
+  const unpaid   = winterRows.filter(r=>!r.payment).length;
+  $('winterStats').innerHTML = `
+    <div class="stat-card"><strong>${people}</strong>людей</div>
+    <div class="stat-card"><strong>${peaceful}</strong>🐟 мирна</div>
+    <div class="stat-card"><strong>${predator}</strong>🎣 хижак</div>
+    <div class="stat-card"><strong>${zTotal}</strong>🚩 жерлиць (2 озеро)</div>
+    <div class="stat-card"><strong>${sum} грн</strong>сума</div>
+    <div class="stat-card" style="${unpaid?'background:#fff3cd':''}"><strong>${paid} грн</strong>оплачено${unpaid?` · ⏳ ${unpaid}`:''}</div>`;
+
+  if(!winterRows.length){
+    wrap.innerHTML = '<p style="color:#888;font-size:13px;padding:8px 0">Бронювань немає</p>';
+    return;
+  }
+  const table = document.createElement('table');
+  table.className = 'spinning-table';
+  table.innerHTML = `<thead><tr><th>#</th><th>Імʼя</th><th>Телефон</th><th>Вид</th><th>🚩 2 оз.</th><th>Сума</th><th>Оплата</th><th>Створено</th><th></th></tr></thead>`;
+  const tbody = document.createElement('tbody');
+  winterRows.forEach((b,i)=>{
+    const t  = WINTER.types[b.type] || {icon:'',name:b.type||'—'};
+    const pm = W_PAY[b.payment||''] || W_PAY[''];
+    const created = b.createdAt ? new Date(b.createdAt).toLocaleString('uk-UA',{hour12:false}) : '—';
+    const tr = document.createElement('tr');
+    if(!b.payment) tr.style.background='#fffbea';
+    tr.innerHTML = `
+      <td>${i+1}</td>
+      <td><strong>${wEsc(b.name)||'—'}</strong>${b.createdBy?'<br><span style="font-size:11px;color:#888">вручну</span>':''}</td>
+      <td>${b.phone&&b.phone!=='—'?`<a href="tel:${wEsc(b.phone)}">${wEsc(b.phone)}</a>`:'—'}</td>
+      <td>${t.icon} ${t.name}</td>
+      <td>${b.zherlytsi||'—'}</td>
+      <td>${b.payment==='free'?'🆓 0':b.price} грн${b.combo?' 🔥':''}</td>
+      <td><button class="w-pay" style="padding:3px 8px;font-size:12px;border-radius:6px;cursor:pointer;background:${b.payment?'#e0f0e0':'#fff3cd'};border:1px solid ${b.payment?'#aad':'#f0c040'}">${pm.icon} ${pm.label}</button></td>
+      <td style="font-size:12px">${created}</td>
+      <td style="white-space:nowrap">
+        <button class="w-print" style="padding:4px 8px;font-size:12px;border-radius:6px;background:#e0f0e0">🖨️</button>
+        ${isAdmin?'<button class="w-edit" style="padding:4px 8px;font-size:12px;border-radius:6px;background:#e8e8ff">✏️</button>':''}
+        ${isAdmin?'<button class="w-del" style="padding:4px 8px;font-size:12px;border-radius:6px;background:#fdd">❌</button>':''}
+      </td>`;
+    const q = s => tr.querySelector(s);
+    // Не-адмін може лише проставити оплату, змінювати вже проставлену — тільки адмін
+    q('.w-pay').onclick = ()=>{ if(b.payment && !isAdmin) return; winterPaymentDialog(b); };
+    q('.w-print').onclick = ()=> winterPrint(b);
+    if(isAdmin){
+      q('.w-edit').onclick = ()=> winterEditPopup(b);
+      q('.w-del').onclick = async()=>{
+        if(!confirm(`Скасувати бронювання: ${b.name}?`)) return;
+        try{ await db.ref(`winterBookings/${date}/${b.key}`).remove(); setStatusWinter('Бронювання скасовано'); }
+        catch(e){ setStatusWinter('Помилка: '+e.message); }
+      };
+    }
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  wrap.innerHTML = '';
+  wrap.appendChild(table);
+}
+
+function winterPaymentDialog(b){
+  const date = $('winterDate').value;
+  const dlg = document.createElement('div');
+  dlg.style.cssText='position:fixed;inset:0;background:#0005;z-index:999;display:flex;align-items:center;justify-content:center';
+  dlg.innerHTML = `<div style="background:#fff;border-radius:14px;padding:24px;min-width:260px;box-shadow:0 8px 32px #0003;text-align:center">
+    <h3 style="margin:0 0 6px;color:#005356;font-size:16px">💰 Оплата: ${b.price} грн</h3>
+    <p style="margin:0 0 14px;font-size:13px;color:#666">${wEsc(b.name)}</p>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      ${Object.entries(W_PAY).map(([k,p])=>`<button data-k="${k}" style="padding:11px;font-size:15px;border:2px solid ${(b.payment||'')===k?'#005356':'#ccc'};border-radius:10px;background:${(b.payment||'')===k?'#e0f0f0':'#fff'};cursor:pointer;font-weight:600">${p.icon} ${p.label}</button>`).join('')}
+      <button data-cancel style="padding:8px;font-size:13px;border-radius:8px;background:#eee;margin-top:4px">Скасувати</button>
+    </div></div>`;
+  document.body.appendChild(dlg);
+  dlg.onclick = e=>{ if(e.target===dlg || e.target.hasAttribute('data-cancel')) dlg.remove(); };
+  dlg.querySelectorAll('[data-k]').forEach(btn=>btn.onclick=async()=>{
+    const k = btn.dataset.k;
+    dlg.remove();
+    try{
+      await db.ref(`winterBookings/${date}/${b.key}`).update({payment: k || null, paidAt: k ? new Date().toISOString() : null});
+      setStatusWinter(`✅ ${b.name}: ${W_PAY[k].label}`);
+    }catch(e){ setStatusWinter('Помилка: '+e.message); }
+  });
+}
+
+function winterEditPopup(b){
+  const date = $('winterDate').value;
+  const pop = document.createElement('div');
+  pop.style.cssText='position:fixed;inset:0;background:#0005;z-index:999;display:flex;align-items:center;justify-content:center;padding:16px';
+  const inp = 'width:100%;padding:8px 10px;border:1px solid #ccc;border-radius:8px;font-size:14px';
+  pop.innerHTML = `<div style="background:#fff;border-radius:14px;width:100%;max-width:420px;box-shadow:0 8px 32px #0003">
+    <div style="padding:16px 20px;border-bottom:1px solid #eee;display:flex;align-items:center">
+      <h3 style="margin:0;flex:1;color:#005356;font-size:16px">✏️ Редагування бронювання</h3>
+      <button data-close style="background:none;font-size:20px;color:#888">✕</button>
+    </div>
+    <div style="padding:20px;display:flex;flex-direction:column;gap:12px">
+      <label style="font-size:13px;font-weight:600">Імʼя<input id="weName" style="${inp}" value="${wEsc(b.name)}"></label>
+      <label style="font-size:13px;font-weight:600">Телефон<input id="wePhone" style="${inp}" value="${wEsc(b.phone)}"></label>
+      <label style="font-size:13px;font-weight:600">Вид<select id="weType" style="${inp}">
+        ${Object.entries(WINTER.types).map(([k,t])=>`<option value="${k}" ${b.type===k?'selected':''}>${t.icon} ${t.name}</option>`).join('')}
+      </select></label>
+      <label style="font-size:13px;font-weight:600">Жерлиці, 2 озеро (0–${WINTER.zMax})<input id="weZ" type="number" min="0" max="${WINTER.zMax}" style="${inp}" value="${b.zherlytsi||0}"></label>
+      <div id="wePrice" style="font-weight:700;color:#005356"></div>
+      <button id="weSave" class="primary" style="padding:12px;font-size:15px">💾 Зберегти</button>
+    </div></div>`;
+  document.body.appendChild(pop);
+  const calc = ()=>{
+    const z = Math.max(0, Math.min(WINTER.zMax, parseInt(pop.querySelector('#weZ').value)||0));
+    const p = winterCalcPrice(pop.querySelector('#weType').value, z);
+    pop.querySelector('#wePrice').textContent = `Сума: ${p.total} грн${p.combo?' 🔥 комбо':''}`;
+    return {z, p};
+  };
+  calc();
+  pop.querySelector('#weType').onchange = calc;
+  pop.querySelector('#weZ').oninput = calc;
+  pop.onclick = e=>{ if(e.target===pop || e.target.hasAttribute('data-close')) pop.remove(); };
+  pop.querySelector('#weSave').onclick = async()=>{
+    const {z, p} = calc();
+    const type = pop.querySelector('#weType').value;
+    if(type==='none' && z===0){ alert('Для «Тільки жерлиці» потрібна хоча б 1 жерлиця'); return; }
+    try{
+      await db.ref(`winterBookings/${date}/${b.key}`).update({
+        name: pop.querySelector('#weName').value.trim(),
+        phone: pop.querySelector('#wePhone').value.trim(),
+        type, zherlytsi: z, combo: p.combo, price: p.total,
+      });
+      pop.remove();
+      setStatusWinter('✅ Збережено');
+    }catch(e){ setStatusWinter('Помилка: '+e.message); }
+  };
+}
+
+function winterUpdatePricePreview(){
+  const z = Math.max(0, Math.min(WINTER.zMax, parseInt($('wZ').value)||0));
+  const p = winterCalcPrice($('wType').value, z);
+  $('wPricePreview').textContent = `${p.total} грн${p.combo?' 🔥':''}`;
+}
+
+async function winterAdminBook(){
+  const date = $('winterDate').value;
+  const type = $('wType').value;
+  const z = Math.max(0, Math.min(WINTER.zMax, parseInt($('wZ').value)||0));
+  if(type==='none' && z===0){ setStatusWinter('Для «Тільки жерлиці» потрібна хоча б 1 жерлиця'); return; }
+  const p = winterCalcPrice(type, z);
+  const payment = $('wPay').value;
+  try{
+    await db.ref(`winterBookings/${date}`).push({
+      date, type, zherlytsi: z, combo: p.combo, price: p.total,
+      name: $('wName').value.trim() || 'Адмін',
+      phone: $('wPhone').value.trim() || '—',
+      payment: payment || null,
+      paidAt: payment ? new Date().toISOString() : null,
+      source: 'admin',
+      createdBy: firebase.auth().currentUser?.email || '',
+      createdAt: new Date().toISOString(),
+    });
+    $('wName').value=''; $('wPhone').value=''; $('wZ').value=0;
+    winterUpdatePricePreview();
+    setStatusWinter('✅ Бронювання додано');
+  }catch(e){ setStatusWinter('Помилка: '+e.message); }
+}
+
+async function winterPrint(b){
+  const [y,m,d] = b.date.split('-');
+  const t = WINTER.types[b.type] || {name:b.type};
+  const p = winterCalcPrice(b.type, b.zherlytsi||0);
+  try{
+    await connect(true);
+    const logoBytes = await logoRaster();
+    const lines = [
+      `Дата: ${nowStr()}`,
+      '—————————————————',
+      'Квиток рибалки',
+      'Зимова риболовля',
+      `День: ${d}.${m}.${y}`,
+      `Час: ${WINTER.startHour}:00–${WINTER.endHour}:00`,
+      ...(b.name ? [`Імʼя: ${b.name}`] : []),
+      ...(b.type!=='none' ? [`${t.name}: ${p.rod} грн${p.combo?' (комбо)':''}`] : []),
+      ...(b.zherlytsi ? [`Жерлиці: ${b.zherlytsi} шт (2 озеро)`] : []),
+      `Сума: ${b.payment==='free'?0:b.price} грн`,
+      `Оплата: ${(W_PAY[b.payment||'']||W_PAY['']).label}`,
+      '—————————————————',
+      'Гарного кльову!',
+    ];
+    const tr = textBlockRaster(lines,{center:false,regularFont:'24px Arial',boldFont:'30px Arial',lineHeight:36});
+    const li = textBlockRaster(['——————————————'],{center:true});
+    const qr = await qrRaster();
+    await send(merge(new Uint8Array([ESC,0x40]),alignC,logoBytes,lf,alignL,tr,lf,alignC,qr,lf,lf,li,lf,lf,cut));
+    setStatusWinter(`✅ Чек надруковано: ${b.name}`);
+  }catch(e){ setStatusWinter('Помилка друку: '+e.message); }
+}
+
+function initWinter(){
+  $('winterSeasonFieldset').style.display = isAdmin ? '' : 'none';
+  if(winterInited){ loadWinterBookings(); return; }
+  winterInited = true;
+
+  $('wType').innerHTML = Object.entries(WINTER.types).map(([k,t])=>`<option value="${k}">${t.icon} ${t.name}</option>`).join('');
+  $('wType').onchange = winterUpdatePricePreview;
+  $('wZ').oninput = winterUpdatePricePreview;
+  $('wZ').max = WINTER.zMax;
+  winterUpdatePricePreview();
+
+  initDateDisplay('winterDateDisplay', 'winterDate');
+  $('winterDate').onchange = e => setWinterDate(e.target.value);
+  // За замовчуванням: сьогодні, якщо робочий день, інакше найближчий наступний
+  $('winterDate').value = todayStr;
+  if(!WINTER.openWeekdays.includes(wParse(todayStr).getDay())) shiftWinterDate(1);
+  else setWinterDate(todayStr);
+
+  db.ref('winterSettings').on('value', snap=>{
+    winterSettings = snap.val() || {};
+    $('winterSeasonOpen').checked = winterSettings.seasonOpen===true;
+    if(document.activeElement !== $('winterSeasonMsg')) $('winterSeasonMsg').value = winterSettings.message || '';
+    renderWinterDayBar();
+  });
+  db.ref('winterDays').on('value', snap=>{
+    winterDays = snap.val() || {};
+    renderWinterDayBar();
+  });
+}
+
 // Ініціалізація — запускається після логіну
 function initAdmin(){
+  initWinter();
   renderSessionTabs();
   loadFloatBookings();
   addParticipant();

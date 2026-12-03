@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#005356">
+<title>Озеро Дідилів — Зимова риболовля</title>
+<meta name="description" content="Онлайн-бронювання зимової риболовлі на Озері Дідилів: мирна риба, хижак, жерлиці (друге озеро). Пт–Нд, 8:00–17:00.">
+<meta property="og:title" content="Зимова риболовля — Озеро Дідилів">
+<meta property="og:description" content="Мирна риба, хижак, жерлиці (друге озеро). Пт–Нд, 8:00–17:00. Бронювання обовʼязкове.">
+<meta property="og:type" content="website">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<script src="config.js"></script>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,sans-serif;margin:0;background:#e6f1f5;color:#222;padding-bottom:env(safe-area-inset-bottom)}
+header{background:#005356;color:#fff;padding:16px 20px;display:flex;align-items:center;gap:14px}
+header img{height:56px;border-radius:8px}
+header h1{font-size:20px;margin:0}
+header p{margin:2px 0 0;font-size:13px;opacity:.85}
+.container{max-width:700px;margin:24px auto;padding:0 16px}
+.card{background:#fff;border-radius:14px;padding:20px;margin-bottom:20px;box-shadow:0 2px 8px #0001}
+.card h2{margin:0 0 16px;font-size:17px;color:#005356}
+.form-group{margin-bottom:14px}
+.form-group label{display:block;font-size:13px;font-weight:600;margin-bottom:5px;color:#444}
+.form-group input{width:100%;padding:10px 12px;border:1px solid #ccc;border-radius:8px;font-size:15px}
+.form-group input:focus{outline:none;border-color:#005356}
+.muted{font-size:12px;color:#888}
+
+/* Дні */
+.carousel{position:relative;margin:0 -20px}
+.carousel-track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:8px 20px 8px;scroll-padding:0 20px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.carousel-track::-webkit-scrollbar{display:none}
+.week{flex:0 0 auto;scroll-snap-align:start;background:#f4f9f9;border-radius:16px;padding:8px 10px 10px}
+.week-title{font-size:11px;font-weight:700;color:#4f7272;text-transform:uppercase;letter-spacing:.6px;margin:0 0 8px 2px;white-space:nowrap}
+.week-row{display:flex;gap:8px}
+.carousel::before,.carousel::after{content:'';position:absolute;top:0;bottom:0;width:24px;pointer-events:none;z-index:1;transition:opacity .2s}
+.carousel::before{left:0;background:linear-gradient(90deg,#fff,#fff0)}
+.carousel::after{right:0;background:linear-gradient(270deg,#fff,#fff0)}
+.carousel.at-start::before,.carousel.at-end::after{opacity:0}
+.day-btn{position:relative;width:70px;flex:0 0 70px;height:84px;border:1.5px solid #d3e2e2;border-radius:14px;padding:8px 4px;cursor:pointer;background:#fff;text-align:center;font:inherit;color:#1d3b3b;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;transition:border-color .15s,background .15s,transform .15s,box-shadow .15s}
+.day-btn:hover{border-color:#005356;transform:translateY(-1px);box-shadow:0 4px 10px #00535614}
+.day-btn .dow{font-size:11px;font-weight:600;color:#6b8a8a;text-transform:uppercase;letter-spacing:.6px}
+.day-btn .dnum{font-size:26px;font-weight:800;line-height:1.05}
+.day-btn .dmon{font-size:11px;color:#6b8a8a}
+.day-btn.today .dow{color:#e67e00}
+.day-btn.selected{background:#005356;border-color:#005356;color:#fff;box-shadow:0 6px 16px #00535640;transform:translateY(-1px)}
+.day-btn.selected .dow,.day-btn.selected .dmon{color:#cfe9e9}
+.day-btn.closed{cursor:not-allowed;color:#a9b5b5;border-color:#e4eaea;border-style:dashed;background:repeating-linear-gradient(135deg,#f7f9f9 0 6px,#eef3f3 6px 12px)}
+.day-btn.closed:hover{transform:none;box-shadow:none;border-color:#e4eaea}
+.day-btn.closed .dnum{text-decoration:line-through;text-decoration-thickness:2px}
+.day-btn.closed .dow,.day-btn.closed .dmon{color:#b5c0c0}
+.day-btn .badge{position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;background:#fff;border:1.5px solid #e4eaea;font-size:12px;display:flex;align-items:center;justify-content:center}
+.closed-notes{margin:4px 0 0;padding:0;list-style:none;font-size:12px;color:#8a6d3b}
+.closed-notes li{margin-top:4px}
+.step-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.step-head h2{margin:0}
+.car-nav{display:flex;gap:6px}
+.car-nav button{width:32px;height:32px;border-radius:50%;border:1.5px solid #d3e2e2;background:#fff;color:#005356;font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.15s}
+.car-nav button:hover:not(:disabled){border-color:#005356;background:#e9f5f5}
+.car-nav button:disabled{opacity:.35;cursor:default}
+
+/* Вид риболовлі */
+.types{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.type-btn{border:1.5px solid #d3e2e2;border-radius:14px;padding:12px 8px;cursor:pointer;background:#fff;text-align:center;transition:border-color .15s,background .15s,transform .15s,box-shadow .15s;font:inherit;color:#1d3b3b}
+.type-btn:hover{border-color:#005356;transform:translateY(-1px);box-shadow:0 4px 10px #00535614}
+.type-btn.selected{border:2px solid #005356;padding:11.5px 7.5px;background:#e9f5f5;box-shadow:0 6px 16px #00535626}
+.type-btn .icon{font-size:24px}
+.type-btn .name{font-size:13px;font-weight:600;margin:4px 0 2px}
+.type-btn .price{font-size:14px;font-weight:700;color:#005356}
+.type-info{margin-top:12px;background:#f3f9f9;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.6;display:none}
+.type-info ul{margin:4px 0 0;padding-left:18px}
+
+/* Жерлиці */
+.stepper{display:flex;align-items:center;gap:14px}
+.stepper button{width:44px;height:44px;border:none;border-radius:10px;background:#005356;color:#fff;font-size:22px;cursor:pointer}
+.stepper button:disabled{background:#bbb;cursor:not-allowed}
+.stepper .val{font-size:26px;font-weight:700;min-width:36px;text-align:center;color:#005356}
+.combo-hint{margin-top:12px;font-size:13px;padding:9px 12px;border-radius:10px;background:#fff8e1;border-left:3px solid #f39c12;line-height:1.5}
+.combo-hint.on{background:#e3f5e1;border-left-color:#2a8a2a}
+.combo-hint:empty{display:none}
+.lake-tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:#8a5a00;background:#fff3d6;border:1px solid #f0c97a;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.type-btn .lake{font-size:11px;font-weight:600;color:#8a5a00;margin-top:3px}
+.addon{margin-top:16px;padding-top:14px;border-top:1px dashed #d3e2e2}
+.addon-title{font-size:14px;font-weight:700;color:#1d3b3b;margin-bottom:10px}
+.rod-opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rod-opt{border:1.5px solid #d3e2e2;border-radius:12px;padding:9px 6px;background:#fff;cursor:pointer;font:inherit;color:#1d3b3b;text-align:center;transition:border-color .15s,background .15s}
+.rod-opt:hover{border-color:#005356}
+.rod-opt.selected{border:2px solid #005356;padding:8.5px 5.5px;background:#e9f5f5}
+.rod-opt .n{font-size:13px;font-weight:600}
+.rod-opt .p{font-size:12px;color:#6b8a8a;margin-top:2px}
+.rod-opt .p s{opacity:.6;margin-right:3px}
+.rod-opt .p.deal{color:#2a8a2a;font-weight:700}
+.combo-link{display:block;width:100%;margin-top:10px;padding:9px 12px;border:1.5px dashed #f0b43c;border-radius:10px;background:#fffaf0;color:#8a5a00;font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.combo-link:hover{background:#fff3d6}
+
+.summary-box{background:#e0f0f0;border-radius:10px;padding:14px;margin-bottom:14px;font-size:14px;line-height:1.7}
+.summary-box strong{color:#005356}
+.summary-box .total{font-size:17px;margin-top:6px}
+.btn-primary{width:100%;padding:14px;background:#005356;color:#fff;border:none;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer;margin-top:8px}
+.btn-primary:hover{background:#003a3c}
+.btn-primary:disabled{background:#aaa;cursor:not-allowed}
+.error-msg{color:#c0392b;font-size:13px;margin-top:4px;display:none}
+.check-row{display:flex;align-items:center;gap:10px}
+.check-row input{width:20px;height:20px;cursor:pointer;flex-shrink:0}
+.check-row label{font-size:14px;color:#222;cursor:pointer;margin:0}
+
+#closedMsg{display:none;background:#fff;border-radius:14px;padding:28px 20px;text-align:center;box-shadow:0 2px 8px #0001}
+#closedMsg .big{font-size:48px}
+#closedMsg h2{color:#005356;margin:8px 0}
+#successMsg{display:none;background:#005356;color:#fff;border-radius:14px;padding:28px 20px;text-align:center}
+#successMsg h2{margin:0 0 10px;font-size:22px}
+#successMsg p{margin:6px 0;opacity:.95}
+#successMsg .big{font-size:48px;margin-bottom:8px}
+#loadingOverlay{display:none;position:fixed;inset:0;background:#0006;z-index:99;align-items:center;justify-content:center}
+#loadingOverlay.show{display:flex}
+.spinner{width:48px;height:48px;border:5px solid #fff4;border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.rule-table{width:100%;border-collapse:collapse;font-size:13px}
+.rule-table th{background:#e0f0f0;padding:8px;text-align:left;color:#005356}
+.rule-table td{padding:8px;border-bottom:1px solid #eee}
+.warn-box{font-size:13px;margin:10px 0 0;background:#fdd;padding:8px 12px;border-radius:8px}
+</style>
+</head>
+<body>
+
+<div id="loadingOverlay"><div class="spinner"></div></div>
+
+<header>
+  <img src="logo_white.svg" alt="Озеро Дідилів">
+  <div>
+    <h1>Озеро Дідилів</h1>
+    <p>❄️ Зимова риболовля · Пт–Нд, 8:00–17:00</p>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- Сезон закрито -->
+  <div id="closedMsg">
+    <div class="big">🧊</div>
+    <h2>Бронювання зимової риболовлі зараз закрите</h2>
+    <p id="closedReason" style="color:#555;line-height:1.6"></p>
+    <p style="margin-top:16px">Питання: <a href="tel:+380638454040" style="color:#005356;font-weight:700">063 845 40 40</a></p>
+  </div>
+
+  <div id="bookingForm" style="display:none">
+
+    <!-- Крок 1: Дата -->
+    <div class="card">
+      <div class="step-head">
+        <h2>📅 Крок 1: оберіть день</h2>
+        <div class="car-nav">
+          <button type="button" id="carPrev" onclick="scrollDays(-1)" aria-label="Попередні дати">‹</button>
+          <button type="button" id="carNext" onclick="scrollDays(1)" aria-label="Наступні дати">›</button>
+        </div>
+      </div>
+      <div id="daysContainer"></div>
+      <ul class="closed-notes" id="closedNotes"></ul>
+      <p class="muted" style="margin:8px 0 0">Пʼятниця, субота, неділя · 8:00–17:00</p>
+    </div>
+
+    <!-- Крок 2: Вид риболовлі -->
+    <div class="card">
+      <h2>🎣 Крок 2: вид риболовлі</h2>
+      <div class="types" id="typesContainer"></div>
+      <div class="type-info" id="typeInfo"></div>
+    </div>
+
+    <!-- Крок 3: Жерлиці (тільки якщо обрано «Жерлиці») -->
+    <div class="card" id="zCard" style="display:none">
+      <div class="step-head" style="flex-wrap:wrap">
+        <h2>🚩 Крок 3: жерлиці</h2>
+        <span class="lake-tag">📍 тільки друге озеро</span>
+      </div>
+      <div class="stepper">
+        <button type="button" id="zMinus" onclick="changeZ(-1)">−</button>
+        <div class="val" id="zVal">1</div>
+        <button type="button" id="zPlus" onclick="changeZ(1)">+</button>
+        <div style="font-size:13px;color:#555;line-height:1.4">по <strong id="zPriceLbl"></strong> грн/шт<br>не більше <span id="zMaxLbl"></span> на особу</div>
+      </div>
+      <ul style="font-size:13px;line-height:1.7;margin:12px 0 0;padding-left:18px;color:#444">
+        <li>2 щуки можна забрати, вони входять у вартість</li>
+        <li>Щука від 2 кг і окунь від 0,5 кг відпускаються у велике озеро</li>
+      </ul>
+
+      <div class="addon">
+        <div class="addon-title">🎣 Додати вудку</div>
+        <div class="rod-opts" id="rodOpts"></div>
+      </div>
+      <div class="combo-hint" id="comboHint"></div>
+    </div>
+
+    <!-- Контакти -->
+    <div class="card">
+      <h2>👤 Крок <span id="stepDataNum">3</span>: ваші дані</h2>
+      <div class="form-group">
+        <label for="inputName">Імʼя та прізвище</label>
+        <input type="text" id="inputName" placeholder="Іван Петренко" autocomplete="name">
+        <div class="error-msg" id="errName">Введіть імʼя</div>
+      </div>
+      <div class="form-group" style="margin-bottom:0">
+        <label for="inputPhone">Номер телефону</label>
+        <input type="tel" id="inputPhone" placeholder="+380XXXXXXXXX" value="+380" autocomplete="tel">
+        <div class="error-msg" id="errPhone">Введіть коректний номер (+380XXXXXXXXX)</div>
+      </div>
+    </div>
+
+    <!-- Правила -->
+    <div class="card">
+      <a onclick="showRules()" style="display:flex;align-items:center;justify-content:space-between;color:#005356;font-size:15px;font-weight:600;margin-bottom:14px;cursor:pointer">
+        <span>📋 Умови зимової риболовлі</span>
+        <span style="font-size:18px">→</span>
+      </a>
+      <div class="check-row">
+        <input type="checkbox" id="agreeRules" onchange="updateSummary()">
+        <label for="agreeRules">Я ознайомився з умовами і погоджуюся їх дотримуватись</label>
+      </div>
+    </div>
+
+    <!-- Підсумок -->
+    <div class="card">
+      <h2>📋 Підсумок</h2>
+      <div class="summary-box" id="summaryBox"></div>
+      <div class="error-msg" id="errGeneral" style="margin-bottom:10px"></div>
+      <button class="btn-primary" id="bookBtn" onclick="submitBooking()">✅ Підтвердити бронювання</button>
+    </div>
+  </div>
+
+  <!-- Успіх -->
+  <div id="successMsg">
+    <div class="big">🎉</div>
+    <h2>Бронювання отримано!</h2>
+    <p id="successDetails"></p>
+    <p style="margin-top:16px;font-size:13px">Адміністратор звʼяжеться з вами для підтвердження.<br>До зустрічі на льоду! ❄️🎣</p>
+    <button onclick="resetForm()" style="margin-top:20px;padding:10px 24px;background:#fff;color:#005356;border:none;border-radius:8px;font-weight:700;cursor:pointer">Забронювати ще раз</button>
+  </div>
+</div>
+
+<!-- ===== ЕКРАН УМОВ ===== -->
+<div id="rulesScreen" style="display:none">
+  <div style="background:#005356;color:#fff;padding:14px 20px;display:flex;align-items:center;gap:14px;position:sticky;top:0;z-index:10">
+    <button onclick="hideRules()" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;padding:0;line-height:1">←</button>
+    <span style="font-size:16px;font-weight:600">Умови зимової риболовлі</span>
+  </div>
+  <div style="max-width:700px;margin:0 auto;padding:16px">
+
+    <div class="card">
+      <h2 style="font-size:16px">🕗 Графік</h2>
+      <p style="font-size:14px;margin:0">Пʼятниця, субота, неділя, <strong>з 8:00 до 17:00</strong>.</p>
+      <p style="font-size:13px;margin:10px 0 0;background:#fff8e1;padding:8px 12px;border-radius:8px;border-left:3px solid #f39c12">🧊 Якщо лід небезпечний, риболовлю в цей день скасовують. Ми повідомимо вас за номером телефону.</p>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:16px">🐟 Мирна риба: 400 грн, обидва озера</h2>
+      <p style="font-size:13px;margin:0 0 8px;color:#555">Мормишка, безмотилка, поплавок, фідер</p>
+      <ul style="font-size:14px;line-height:1.8;margin:0;padding-left:18px">
+        <li>До <strong>2 кг</strong> плотви та червонопірки входять у вартість</li>
+        <li>Карась викуповується за <strong>200 грн/кг</strong>; карась від 1 кг відпускається</li>
+        <li>Вся інша риба відпускається</li>
+        <li>Не більше <strong>2 вудок</strong> на особу одночасно</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:16px">🎣 Хижак: 400 грн, обидва озера</h2>
+      <p style="font-size:13px;margin:0 0 8px;color:#555">Окунь, щука, судак</p>
+      <ul style="font-size:14px;line-height:1.8;margin:0;padding-left:18px">
+        <li>Тільки спортивна риболовля на штучні приманки (балансири, віби, блешні)</li>
+        <li><strong>Уся риба відпускається</strong></li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:16px">🚩 Жерлиці: 100 грн/шт, тільки друге озеро</h2>
+      <ul style="font-size:14px;line-height:1.8;margin:0;padding-left:18px">
+        <li>Не більше <strong>5 жерлиць</strong> на особу</li>
+        <li>2 щуки можна забрати, вони входять у вартість</li>
+        <li>Щука від 2 кг і окунь від 0,5 кг відпускаються у велике озеро</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:16px">🔥 Комбо</h2>
+      <p style="font-size:14px;margin:0">При 5 жерлицях (на другому озері) вудка (мирна риба або хижак) коштує <strong>200 грн</strong> замість 400. Разом <strong>700 грн</strong>.</p>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:16px">📌 Бронювання</h2>
+      <p style="font-size:14px;margin:0 0 10px">Бронювання <strong>обовʼязкове</strong>.</p>
+      <p class="warn-box" style="margin:0 0 14px">❗ За порушення умов риболовлю припиняють без повернення оплати.</p>
+      <p style="font-size:14px;margin:0">З питань звертайтесь: <a href="tel:+380638454040" style="color:#005356;font-weight:700">063 845 40 40</a></p>
+    </div>
+
+    <button onclick="hideRules()" class="btn-primary" style="margin-bottom:16px">← Назад до бронювання</button>
+  </div>
+</div>
+
+<script>
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+/* ============================================================
+   ⚙️ КОНФІГ ЗИМОВОЇ РИБОЛОВЛІ: змінюй тільки тут
+   (такий самий блок є в admin.html, тримай їх однаковими)
+   ============================================================ */
+const WINTER = {
+  openWeekdays: [5,6,0],   // 0=нд, 5=пт, 6=сб: дні, відкриті за замовчуванням
+  startHour: 8,
+  endHour: 17,             // після цієї години бронювати на сьогодні не можна
+  daysAhead: 35,           // на скільки днів уперед показувати дати
+  rodPrice: 400,
+  comboRodPrice: 200,      // ціна вудки при максимальній кількості жерлиць
+  zPrice: 100,             // ціна однієї жерлиці
+  zMax: 5,
+  types: {
+    peaceful: { icon:'🐟', name:'Мирна риба',
+      info:`<strong>Мормишка, безмотилка, поплавок, фідер</strong>. Обидва озера.<ul>
+        <li>До 2 кг плотви та червонопірки входять у вартість</li>
+        <li>Карась викуповується за 200 грн/кг; карась від 1 кг відпускається</li>
+        <li>Вся інша риба відпускається</li>
+        <li>Не більше 2 вудок на особу одночасно</li></ul>` },
+    predator: { icon:'🎣', name:'Хижак',
+      info:`<strong>Окунь, щука, судак</strong>. Обидва озера.<ul>
+        <li>Тільки спортивна риболовля на штучні приманки (балансири, віби, блешні)</li>
+        <li>Уся риба відпускається</li></ul>` },
+    none:     { icon:'🚩', name:'Тільки жерлиці',
+      info:`Без вудки, тільки жерлиці на другому озері.` },
+  },
+
+};
+
+function calcPrice(type, z){
+  const hasRod = type==='peaceful' || type==='predator';
+  const combo  = hasRod && z>=WINTER.zMax;
+  const rod    = hasRod ? (combo ? WINTER.comboRodPrice : WINTER.rodPrice) : 0;
+  return { rod, combo, zSum: z*WINTER.zPrice, total: rod + z*WINTER.zPrice };
+}
+
+/* ===== Утиліти ===== */
+const MONTHS_UA = ['січня','лютого','березня','квітня','травня','червня','липня','серпня','вересня','жовтня','листопада','грудня'];
+const DOW_SHORT = ['Нд','Пн','Вт','Ср','Чт','Пт','Сб'];
+const DOW_FULL  = ['неділя','понеділок','вівторок','середа','четвер','пʼятниця','субота'];
+const pad = n => String(n).padStart(2,'0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parseYmd = s => { const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d); };
+const formatDateUA = s => { const d=parseYmd(s); return `${d.getDate()} ${MONTHS_UA[d.getMonth()]} (${DOW_FULL[d.getDay()]})`; };
+const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ===== Стан ===== */
+let settings   = null;   // winterSettings
+let daysData   = {};     // winterDays
+let selectedDate = null;
+let selectedType = null;
+let zCount = 0;
+
+/* Чи відкритий день для бронювання. Повертає {open, reason} */
+function dayStatus(dateStr){
+  const now = new Date();
+  const today = ymd(now);
+  if(dateStr < today) return {open:false, reason:'Минув'};
+  if(dateStr === today && now.getHours() >= WINTER.endHour) return {open:false, reason:'Завершено'};
+  const override = daysData[dateStr];
+  if(override && override.open === false) return {open:false, reason: override.reason || 'Закрито'};
+  if(override && override.open === true)  return {open:true};
+  const dow = parseYmd(dateStr).getDay();
+  return WINTER.openWeekdays.includes(dow) ? {open:true} : {open:false, reason:'Вихідний'};
+}
+
+/* Дати, які показуємо: дні за розкладом + дні, які адмін відкрив окремо */
+function visibleDates(){
+  const res = [];
+  const d = new Date(); d.setHours(0,0,0,0);
+  for(let i=0;i<WINTER.daysAhead;i++){
+    const s = ymd(d);
+    const scheduled = WINTER.openWeekdays.includes(d.getDay());
+    const forcedOpen = daysData[s]?.open === true;
+    if(scheduled || forcedOpen){
+      const st = dayStatus(s);
+      if(!(s===ymd(new Date()) && !st.open && st.reason==='Завершено')) res.push(s);
+    }
+    d.setDate(d.getDate()+1);
+  }
+  return res;
+}
+
+/* ===== Рендер ===== */
+function renderAll(){
+  const seasonOpen = settings && settings.seasonOpen === true;
+  document.getElementById('closedMsg').style.display = seasonOpen ? 'none' : 'block';
+  document.getElementById('closedReason').textContent =
+    (settings && settings.message) || 'Чекаємо на надійний лід. Слідкуйте за новинами!';
+  const success = document.getElementById('successMsg').style.display === 'block';
+  document.getElementById('bookingForm').style.display = (seasonOpen && !success) ? 'block' : 'none';
+  if(!seasonOpen) return;
+  renderDays();
+  updateSummary();
+}
+
+function renderDays(){
+  const wrap = document.getElementById('daysContainer');
+  const dates = visibleDates();
+  if(selectedDate && !dayStatus(selectedDate).open) selectedDate = null;
+  if(!dates.length){
+    wrap.innerHTML = '<p class="muted" style="margin:0">Найближчим часом відкритих днів немає.</p>';
+    document.getElementById('closedNotes').innerHTML = '';
+    updateCarouselArrows();
+    return;
+  }
+  // Групуємо по тижнях (тиждень починається з понеділка)
+  const mondayOf = s => { const d=parseYmd(s); d.setDate(d.getDate()-((d.getDay()+6)%7)); return ymd(d); };
+  const thisMonday = mondayOf(ymd(new Date()));
+  const weeks = [];
+  dates.forEach(s=>{
+    const m = mondayOf(s);
+    if(!weeks.length || weeks[weeks.length-1].monday!==m) weeks.push({monday:m, days:[]});
+    weeks[weeks.length-1].days.push(s);
+  });
+  const weekTitle = w => {
+    const diff = Math.round((parseYmd(w.monday)-parseYmd(thisMonday))/864e5/7);
+    if(diff===0) return 'Цей тиждень';
+    if(diff===1) return 'Наступний тиждень';
+    const a = parseYmd(w.days[0]), b = parseYmd(w.days[w.days.length-1]);
+    return a.getMonth()===b.getMonth()
+      ? `${a.getDate()}–${b.getDate()} ${MONTHS_UA[b.getMonth()]}`
+      : `${a.getDate()} ${MONTHS_UA[a.getMonth()]} – ${b.getDate()} ${MONTHS_UA[b.getMonth()]}`;
+  };
+  const todayS = ymd(new Date());
+  const tmr = new Date(); tmr.setDate(tmr.getDate()+1);
+  const tomorrowS = ymd(tmr);
+  const closed = [];
+  const prevScroll = wrap.querySelector('.carousel-track')?.scrollLeft;
+  wrap.innerHTML = `<div class="carousel"><div class="carousel-track">` + weeks.map(w=>`
+    <div class="week">
+      <div class="week-title">${weekTitle(w)}</div>
+      <div class="week-row">
+        ${w.days.map(s=>{
+          const st = dayStatus(s);
+          const d  = parseYmd(s);
+          if(!st.open) closed.push({s, reason:st.reason});
+          const dow = s===todayS ? 'Сьогодні' : s===tomorrowS ? 'Завтра' : DOW_SHORT[d.getDay()];
+          const cls = 'day-btn' + (st.open?'':' closed') + (selectedDate===s?' selected':'') + (s===todayS||s===tomorrowS?' today':'');
+          return `<button type="button" class="${cls}" ${st.open?`onclick="selectDate('${s}')"`:'disabled'} title="${esc(st.open?formatDateUA(s):st.reason)}">
+            ${st.open?'':'<span class="badge">🧊</span>'}
+            <span class="dow">${dow}</span>
+            <span class="dnum">${d.getDate()}</span>
+            <span class="dmon">${MONTHS_UA[d.getMonth()]}</span>
+          </button>`;
+        }).join('')}
+      </div>
+    </div>`).join('') + `</div></div>`;
+
+  // Причини закриття — текстом під каруселлю (на телефоні tooltip не видно)
+  document.getElementById('closedNotes').innerHTML = closed.map(c=>{
+    const d = parseYmd(c.s);
+    return `<li>🧊 ${DOW_SHORT[d.getDay()]}, ${d.getDate()} ${MONTHS_UA[d.getMonth()]}: ${esc(c.reason)}</li>`;
+  }).join('');
+
+  const track = wrap.querySelector('.carousel-track');
+  track.addEventListener('scroll', updateCarouselArrows, {passive:true});
+  // Після перерендеру (напр. оновлення з Firebase) лишаємося на тому ж місці
+  if(prevScroll){ track.style.scrollBehavior='auto'; track.scrollLeft=prevScroll; track.style.scrollBehavior=''; }
+  updateCarouselArrows();
+}
+
+function scrollDays(dir){
+  const track = document.querySelector('#daysContainer .carousel-track');
+  if(track) track.scrollBy({left: dir*track.clientWidth*0.8});
+}
+function updateCarouselArrows(){
+  const car = document.querySelector('#daysContainer .carousel');
+  const prev = document.getElementById('carPrev'), next = document.getElementById('carNext');
+  if(!car){ prev.disabled = next.disabled = true; return; }
+  const t = car.querySelector('.carousel-track');
+  const atStart = t.scrollLeft <= 4;
+  const atEnd   = t.scrollLeft + t.clientWidth >= t.scrollWidth - 4;
+  prev.disabled = atStart;
+  next.disabled = atEnd;
+  car.classList.toggle('at-start', atStart);
+  car.classList.toggle('at-end', atEnd);
+}
+window.addEventListener('resize', updateCarouselArrows);
+
+/* Крок 2 — що обирає клієнт: вудка (мирна/хижак) або жерлиці.
+   До жерлиць можна додати вудку (комбо при zMax жерлицях).
+   З цього виводимо selectedType/zCount, які йдуть у бронювання. */
+let selectedMode = null;   // 'peaceful' | 'predator' | 'zherlytsi'
+let extraRod = null;       // вудка до жерлиць: null | 'peaceful' | 'predator'
+let zSel = 1;              // обрана кількість жерлиць (памʼятаємо між перемиканнями)
+const COMBO_TOTAL = () => WINTER.comboRodPrice + WINTER.zMax*WINTER.zPrice;
+
+function syncSelection(){
+  if(selectedMode==='zherlytsi'){ selectedType = extraRod || 'none'; zCount = zSel; }
+  else { selectedType = selectedMode; zCount = 0; }
+}
+
+function renderTypes(){
+  const modes = [
+    ['peaceful', WINTER.types.peaceful.icon, WINTER.types.peaceful.name, `${WINTER.rodPrice} грн`],
+    ['predator', WINTER.types.predator.icon, WINTER.types.predator.name, `${WINTER.rodPrice} грн`],
+    ['zherlytsi','🚩', 'Жерлиці', `${WINTER.zPrice} грн/шт`, '📍 2-ге озеро'],
+  ];
+  document.getElementById('typesContainer').innerHTML = modes.map(([key,icon,name,price,lake])=>
+    `<button type="button" class="type-btn${selectedMode===key?' selected':''}" onclick="selectMode('${key}')">
+      <div class="icon">${icon}</div>
+      <div class="name">${name}</div>
+      <div class="price">${price}</div>
+      ${lake?`<div class="lake">${lake}</div>`:''}
+    </button>`).join('');
+
+  const info = document.getElementById('typeInfo');
+  if(selectedMode==='peaceful' || selectedMode==='predator'){
+    info.innerHTML = WINTER.types[selectedMode].info +
+      `<button type="button" class="combo-link" onclick="switchToCombo()">🔥 <strong>Ще й жерлиці на другому озері?</strong> Комбо: ${WINTER.zMax} жерлиць + вудка = <strong>${COMBO_TOTAL()} грн</strong> замість ${WINTER.rodPrice+WINTER.zMax*WINTER.zPrice} →</button>`;
+    info.style.display='block';
+  } else info.style.display='none';
+
+  const isZ = selectedMode==='zherlytsi';
+  document.getElementById('zCard').style.display = isZ ? 'block' : 'none';
+  document.getElementById('stepDataNum').textContent = isZ ? 4 : 3;
+}
+
+function renderZ(){
+  document.getElementById('zVal').textContent = zSel;
+  document.getElementById('zMinus').disabled = zSel<=1;
+  document.getElementById('zPlus').disabled  = zSel>=WINTER.zMax;
+
+  const combo = zSel>=WINTER.zMax;
+  const rodPriceHtml = combo
+    ? `<span class="p deal"><s>${WINTER.rodPrice}</s>${WINTER.comboRodPrice} грн</span>`
+    : `<span class="p">+${WINTER.rodPrice} грн</span>`;
+  const opts = [
+    [null,       'Без вудки', '<span class="p">—</span>'],
+    ['peaceful', `${WINTER.types.peaceful.icon} Мирна`, rodPriceHtml],
+    ['predator', `${WINTER.types.predator.icon} Хижак`, rodPriceHtml],
+  ];
+  document.getElementById('rodOpts').innerHTML = opts.map(([k,n,p])=>
+    `<button type="button" class="rod-opt${extraRod===k?' selected':''}" onclick="selectExtraRod(${k?`'${k}'`:'null'})">
+      <div class="n">${n}</div>${p}
+    </button>`).join('');
+
+  // Підказка про комбо
+  const hint = document.getElementById('comboHint');
+  const need = WINTER.zMax - zSel;
+  hint.className = 'combo-hint';
+  if(extraRod && combo){
+    hint.className = 'combo-hint on';
+    hint.innerHTML = `🔥 <strong>Комбо застосовано!</strong> Вудка за ${WINTER.comboRodPrice} грн замість ${WINTER.rodPrice}.`;
+  } else if(extraRod){
+    const cur = WINTER.rodPrice + zSel*WINTER.zPrice, diff = COMBO_TOTAL() - cur;
+    const tail = diff<0 ? `Це на <strong>${-diff} грн дешевше</strong>, ніж зараз!`
+               : diff===0 ? `За <strong>ту ж ціну</strong>, але на ${need} жерл. більше!`
+               : `Лише на ${diff} грн більше.`;
+    hint.innerHTML = `💡 Додайте ще ${need} жерл.: з ${WINTER.zMax} жерлицями вудка коштує ${WINTER.comboRodPrice} грн, разом ${COMBO_TOTAL()} грн. ${tail}
+      <button type="button" class="combo-link" onclick="setZ(${WINTER.zMax})" style="margin-top:8px">🔥 Взяти ${WINTER.zMax} жерлиць</button>`;
+  } else if(combo){
+    hint.innerHTML = `🔥 <strong>Комбо:</strong> до ${WINTER.zMax} жерлиць (друге озеро) можна додати вудку всього за <strong>${WINTER.comboRodPrice} грн</strong> замість ${WINTER.rodPrice}.`;
+  } else {
+    hint.innerHTML = `🔥 <strong>Комбо:</strong> з ${WINTER.zMax} жерлицями (друге озеро) вудка коштує ${WINTER.comboRodPrice} грн замість ${WINTER.rodPrice}. Разом ${COMBO_TOTAL()} грн.`;
+  }
+}
+
+function selectDate(s){ selectedDate=s; renderDays(); updateSummary(); }
+function selectMode(k){
+  selectedMode = k;
+  syncSelection(); renderTypes(); renderZ(); updateSummary();
+}
+function switchToCombo(){
+  extraRod = selectedMode; zSel = WINTER.zMax;
+  selectMode('zherlytsi');
+  document.getElementById('zCard').scrollIntoView({behavior:'smooth', block:'start'});
+}
+function selectExtraRod(k){
+  extraRod = k;
+  syncSelection(); renderZ(); updateSummary();
+}
+function setZ(n){
+  zSel = Math.max(1, Math.min(WINTER.zMax, n));
+  syncSelection(); renderZ(); updateSummary();
+}
+function changeZ(delta){ setZ(zSel+delta); }
+
+function updateSummary(){
+  const box = document.getElementById('summaryBox');
+  if(!selectedDate || !selectedType){
+    box.innerHTML='Оберіть день і вид риболовлі';
+    checkMainButton(); return;
+  }
+  const p = calcPrice(selectedType, zCount);
+  const t = WINTER.types[selectedType];
+  let html = `<strong>📅 День:</strong> ${formatDateUA(selectedDate)}, ${WINTER.startHour}:00–${WINTER.endHour}:00<br>`;
+  if(selectedType!=='none'){
+    html += `<strong>${t.icon} ${t.name}:</strong> ${p.combo?`<s style="opacity:.6">${WINTER.rodPrice}</s> `:''}${p.rod} грн${p.combo?' 🔥 комбо':''}<br>`;
+  }
+  if(zCount>0) html += `<strong>🚩 Жерлиці (друге озеро):</strong> ${zCount} × ${WINTER.zPrice} = ${p.zSum} грн<br>`;
+  if(selectedType==='none' && zCount===0) html += `<span style="color:#c0392b">Додайте хоча б одну жерлицю</span><br>`;
+  html += `<div class="total"><strong>💰 Разом: ${p.total} грн</strong></div>`;
+  box.innerHTML = html;
+  checkMainButton();
+}
+
+/* ===== Відправка ===== */
+async function submitBooking(){
+  const name  = document.getElementById('inputName').value.trim();
+  const phone = document.getElementById('inputPhone').value.replace(/\s/g,'');
+  const agree = document.getElementById('agreeRules').checked;
+  const eg = document.getElementById('errGeneral');
+  const fail = msg => { eg.textContent=msg; eg.style.display='block'; };
+  eg.style.display='none';
+
+  let ok = true;
+  document.getElementById('errName').style.display  = name ? 'none':'block'; if(!name) ok=false;
+  const phoneOk = isValidPhone(phone);
+  document.getElementById('errPhone').style.display = phoneOk ? 'none':'block'; if(!phoneOk) ok=false;
+  if(!selectedDate || !selectedType){ fail('Оберіть день і вид риболовлі'); return; }
+  if(selectedType==='none' && zCount===0){ fail('Додайте хоча б одну жерлицю'); return; }
+  if(!agree){ fail('Потрібно погодитись з умовами риболовлі'); ok=false; }
+  if(!ok) return;
+  if(!dayStatus(selectedDate).open){ fail('Цей день щойно закрили. Оберіть інший.'); renderDays(); return; }
+
+  const p = calcPrice(selectedType, zCount);
+  showLoading(true);
+  try{
+    await db.ref(`winterBookings/${selectedDate}`).push({
+      date: selectedDate, name, phone,
+      type: selectedType, zherlytsi: zCount,
+      combo: p.combo, price: p.total,
+      source: isInTelegram ? 'telegram' : 'web',
+      createdAt: new Date().toISOString(),
+    });
+
+    const t = WINTER.types[selectedType];
+    const msg = `❄️ Нове зимове бронювання!\n\n`+
+      `📅 ${formatDateUA(selectedDate)}\n`+
+      (selectedType!=='none' ? `${t.icon} ${t.name}\n` : '')+
+      (zCount ? `🚩 Жерлиці: ${zCount} (друге озеро)\n` : '')+
+      `💰 Сума: ${p.total} грн${p.combo?' (комбо)':''}\n`+
+      `👤 ${name}\n📞 ${phone}\n\n⏳ Очікує оплату`;
+    if(typeof TG_BOT_TOKEN!=='undefined'){
+      (TG_ADMIN_IDS||[]).forEach(id=>fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`,{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({chat_id:id.trim(), text:msg})
+      }).catch(()=>{}));
+    }
+
+    showLoading(false);
+    document.getElementById('successDetails').innerHTML =
+      `${esc(formatDateUA(selectedDate))}<br>${selectedType!=='none'?esc(t.name):''}${selectedType!=='none'&&zCount?' + ':''}${zCount?zCount+' жерл. (друге озеро)':''}<br><strong style="font-size:20px">${p.total} грн</strong>`;
+    document.getElementById('bookingForm').style.display='none';
+    document.getElementById('successMsg').style.display='block';
+    window.scrollTo(0,0);
+    if(isInTelegram) tg.MainButton.hide();
+  }catch(e){
+    showLoading(false);
+    fail('Помилка: '+e.message);
+  }
+}
+
+function resetForm(){
+  selectedDate=null; selectedMode=null; extraRod=null; zSel=1;
+  syncSelection();
+  document.getElementById('inputName').value='';
+  document.getElementById('inputPhone').value='+380';
+  document.getElementById('agreeRules').checked=false;
+  document.getElementById('successMsg').style.display='none';
+  renderTypes(); renderZ(); renderAll();
+  window.scrollTo(0,0);
+}
+
+function showLoading(v){ document.getElementById('loadingOverlay').classList.toggle('show',v); }
+
+/* ===== Телефон: авто +380 і валідація ===== */
+function isValidPhone(v){ return /^\+380\d{9}$/.test(v.replace(/\s/g,'')); }
+(function initPhone(){
+  const inp = document.getElementById('inputPhone');
+  inp.addEventListener('input', ()=>{
+    let v = inp.value.replace(/[^\d+]/g,'');
+    if(!v.startsWith('+380')){
+      if(v.startsWith('380'))    v='+'+v;
+      else if(v.startsWith('0')) v='+38'+v;
+      else                       v='+380';
+    }
+    inp.value = v.slice(0,13);
+    document.getElementById('errPhone').style.display='none';
+    checkMainButton();
+  });
+  inp.addEventListener('blur', ()=>{
+    if(inp.value && inp.value!=='+380' && !isValidPhone(inp.value))
+      document.getElementById('errPhone').style.display='block';
+  });
+  document.getElementById('inputName').addEventListener('input', checkMainButton);
+})();
+
+/* ===== Екран умов ===== */
+function showRules(){
+  document.querySelector('.container').style.display='none';
+  document.getElementById('rulesScreen').style.display='block';
+  window.scrollTo(0,0);
+}
+function hideRules(){
+  document.getElementById('rulesScreen').style.display='none';
+  document.querySelector('.container').style.display='block';
+  window.scrollTo(0,0);
+}
+
+/* ===== Telegram Mini App ===== */
+const tg = window.Telegram?.WebApp;
+const isInTelegram = !!(tg && tg.initData && tg.initData.length > 0);
+function checkMainButton(){
+  if(!isInTelegram) return;
+  const name  = document.getElementById('inputName').value.trim();
+  const phone = document.getElementById('inputPhone').value.trim();
+  const zOk   = selectedType!=='none' || zCount>0;
+  if(selectedDate && selectedType && zOk && name && phone.length>4) tg.MainButton.show();
+  else tg.MainButton.hide();
+}
+if(isInTelegram){
+  tg.ready(); tg.expand();
+  const applyInsets=()=>{
+    const top=tg.safeAreaInset?.top||tg.contentSafeAreaInset?.top||0;
+    document.querySelector('header').style.paddingTop=`${top+52}px`;
+  };
+  applyInsets();
+  tg.onEvent('safeAreaChanged', applyInsets);
+  tg.onEvent('contentSafeAreaChanged', applyInsets);
+  document.getElementById('bookBtn').style.display='none';
+  tg.MainButton.setText('✅ Підтвердити бронювання');
+  tg.MainButton.color='#005356';
+  tg.MainButton.textColor='#ffffff';
+  tg.MainButton.hide();
+  tg.MainButton.onClick(submitBooking);
+  tg.BackButton.show();
+  tg.BackButton.onClick(()=>tg.close());
+}
+
+/* ===== Старт ===== */
+document.getElementById('zPriceLbl').textContent = WINTER.zPrice;
+document.getElementById('zMaxLbl').textContent   = WINTER.zMax;
+renderTypes(); renderZ();
+
+showLoading(true);
+db.ref('winterSettings').on('value', snap=>{
+  settings = snap.val() || {};
+  showLoading(false);
+  renderAll();
+}, err=>{
+  console.error('winterSettings:', err);
+  showLoading(false);
+  settings = {message:'Не вдалося завантажити розклад. Оновіть сторінку або зателефонуйте нам.'};
+  renderAll();
+});
+db.ref('winterDays').on('value', snap=>{
+  daysData = snap.val() || {};
+  if(settings) renderAll();
+});
+</script>
+</body>
+</html>
