@@ -121,6 +121,11 @@ header p{margin:2px 0 0;font-size:13px;opacity:.85}
 .rule-table{width:100%;border-collapse:collapse;font-size:13px}
 .rule-table th{background:#e0f0f0;padding:8px;text-align:left;color:#005356}
 .rule-table td{padding:8px;border-bottom:1px solid #eee}
+.rules-list{font-size:14px;line-height:1.8;margin:0;padding-left:18px}
+.safety{border:1.5px solid #f3c6c6;background:#fff8f8}
+.safety h2{color:#b03a2e !important}
+.agree-card.need{border:1.5px solid #f0c97a;background:#fffbf0}
+.agree-hint{font-size:13px;color:#8a5a00;text-align:center;margin:10px 0 0}
 .warn-box{font-size:13px;margin:10px 0 0;background:#fdd;padding:8px 12px;border-radius:8px}
 </style>
 </head>
@@ -209,14 +214,15 @@ header p{margin:2px 0 0;font-size:13px;opacity:.85}
     </div>
 
     <!-- Правила -->
-    <div class="card">
-      <a onclick="showRules()" style="display:flex;align-items:center;justify-content:space-between;color:#005356;font-size:15px;font-weight:600;margin-bottom:14px;cursor:pointer">
-        <span>📋 Умови зимової риболовлі</span>
+    <div class="card agree-card need" id="agreeCard">
+      <a onclick="showRules()" style="display:flex;align-items:center;justify-content:space-between;color:#005356;font-size:15px;font-weight:600;margin-bottom:10px;cursor:pointer">
+        <span>📋 Правила риболовлі та безпеки на льоду</span>
         <span style="font-size:18px">→</span>
       </a>
+      <p style="font-size:13px;color:#555;margin:0 0 14px;line-height:1.5">Обовʼязково прочитайте перед бронюванням: виходьте лише в дозволених місцях, майте рятувальні шипи та мотузку, жодного алкоголю на льоду.</p>
       <div class="check-row">
-        <input type="checkbox" id="agreeRules" onchange="updateSummary()">
-        <label for="agreeRules">Я ознайомився з умовами і погоджуюся їх дотримуватись</label>
+        <input type="checkbox" id="agreeRules" onchange="updateAgree()">
+        <label for="agreeRules">Я ознайомився з правилами риболовлі та безпеки на льоду і погоджуюся їх дотримуватись</label>
       </div>
     </div>
 
@@ -225,7 +231,8 @@ header p{margin:2px 0 0;font-size:13px;opacity:.85}
       <h2>📋 Підсумок</h2>
       <div class="summary-box" id="summaryBox"></div>
       <div class="error-msg" id="errGeneral" style="margin-bottom:10px"></div>
-      <button class="btn-primary" id="bookBtn" onclick="submitBooking()">✅ Підтвердити бронювання</button>
+      <button class="btn-primary" id="bookBtn" onclick="submitBooking()" disabled>✅ Підтвердити бронювання</button>
+      <p class="agree-hint" id="agreeHint">☝️ Щоб забронювати, погодьтесь із правилами риболовлі</p>
     </div>
   </div>
 
@@ -246,6 +253,28 @@ header p{margin:2px 0 0;font-size:13px;opacity:.85}
     <span style="font-size:16px;font-weight:600">Умови зимової риболовлі</span>
   </div>
   <div style="max-width:700px;margin:0 auto;padding:16px">
+
+    <div class="card">
+      <h2 style="font-size:16px">📌 На риболовлі</h2>
+      <ul class="rules-list">
+        <li>Лише за <strong>попереднім бронюванням</strong> і оплатою</li>
+        <li>Не більше <strong>2 вудок</strong> і <strong>5 жерлиць</strong> на особу</li>
+        <li>Жерлиці: <strong>тільки на другому озері</strong></li>
+        <li>Риба, що не входить у вартість, <strong>відпускається</strong></li>
+      </ul>
+    </div>
+
+    <div class="card safety">
+      <h2 style="font-size:16px">🧊 Безпека на льоду</h2>
+      <ul class="rules-list">
+        <li>Виходьте на лід <strong>лише в дозволених місцях</strong></li>
+        <li>Не збирайтеся гуртом в одному місці</li>
+        <li>Оминайте ополонки, очерет і темний чи пухкий лід</li>
+        <li>Майте з собою <strong>рятувальні шипи та мотузку</strong></li>
+        <li><strong>Жодного алкоголю</strong> на льоду</li>
+        <li>Діти: <strong>лише разом із дорослими</strong></li>
+      </ul>
+    </div>
 
     <div class="card">
       <h2 style="font-size:16px">🕗 Графік</h2>
@@ -294,7 +323,8 @@ header p{margin:2px 0 0;font-size:13px;opacity:.85}
       <p style="font-size:14px;margin:0">З питань звертайтесь: <a href="tel:+380638454040" style="color:#005356;font-weight:700">063 845 40 40</a></p>
     </div>
 
-    <button onclick="hideRules()" class="btn-primary" style="margin-bottom:16px">← Назад до бронювання</button>
+    <button onclick="acceptRules()" class="btn-primary">✅ Ознайомився, погоджуюсь</button>
+    <button onclick="hideRules()" style="width:100%;padding:12px;margin:8px 0 16px;background:none;border:none;color:#005356;font-size:15px;font-weight:600;cursor:pointer">← Назад до бронювання</button>
   </div>
 </div>
 
@@ -616,8 +646,8 @@ async function submitBooking(){
   document.getElementById('errPhone').style.display = phoneOk ? 'none':'block'; if(!phoneOk) ok=false;
   if(!selectedDate || !selectedType){ fail('Оберіть день і вид риболовлі'); return; }
   if(selectedType==='none' && zCount===0){ fail('Додайте хоча б одну жерлицю'); return; }
-  if(!agree){ fail('Потрібно погодитись з умовами риболовлі'); ok=false; }
   if(!ok) return;
+  if(!agree){ fail('Потрібно погодитись з правилами риболовлі та безпеки на льоду'); updateAgree(); return; }
   if(!dayStatus(selectedDate).open){ fail('Цей день щойно закрили. Оберіть інший.'); renderDays(); return; }
 
   const p = calcPrice(selectedType, zCount);
@@ -664,6 +694,7 @@ function resetForm(){
   document.getElementById('inputName').value='';
   document.getElementById('inputPhone').value='+380';
   document.getElementById('agreeRules').checked=false;
+  updateAgree();
   document.getElementById('successMsg').style.display='none';
   renderTypes(); renderZ(); renderAll();
   window.scrollTo(0,0);
@@ -693,6 +724,22 @@ function isValidPhone(v){ return /^\+380\d{9}$/.test(v.replace(/\s/g,'')); }
   document.getElementById('inputName').addEventListener('input', checkMainButton);
 })();
 
+/* ===== Згода з правилами: без неї бронювати не можна ===== */
+function updateAgree(){
+  const agree = document.getElementById('agreeRules').checked;
+  document.getElementById('bookBtn').disabled = !agree;
+  document.getElementById('agreeHint').style.display = agree ? 'none' : 'block';
+  document.getElementById('agreeCard').classList.toggle('need', !agree);
+  if(agree) document.getElementById('errGeneral').style.display='none';
+  checkMainButton();
+}
+function acceptRules(){
+  document.getElementById('agreeRules').checked = true;
+  updateAgree();
+  hideRules();
+  document.getElementById('agreeCard').scrollIntoView({block:'center'});
+}
+
 /* ===== Екран умов ===== */
 function showRules(){
   document.querySelector('.container').style.display='none';
@@ -713,7 +760,8 @@ function checkMainButton(){
   const name  = document.getElementById('inputName').value.trim();
   const phone = document.getElementById('inputPhone').value.trim();
   const zOk   = selectedType!=='none' || zCount>0;
-  if(selectedDate && selectedType && zOk && name && phone.length>4) tg.MainButton.show();
+  const agree = document.getElementById('agreeRules').checked;
+  if(selectedDate && selectedType && zOk && agree && name && phone.length>4) tg.MainButton.show();
   else tg.MainButton.hide();
 }
 if(isInTelegram){
