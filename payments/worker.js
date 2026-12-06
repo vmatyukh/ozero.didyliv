@@ -69,9 +69,8 @@ async function handlePay(req, env, url) {
     return { pageUrl: b.mono.pageUrl };
   }
 
-  const what = [b.type !== 'none' ? TYPE_NAMES[b.type] : '', b.zherlytsi ? `жерлиці ×${b.zherlytsi}` : '']
-    .filter(Boolean).join(' + ');
-  const destination = `Зимова риболовля ${fmtDate(date)}: ${what}`;
+  // Призначення платежу (КВЕД 93.19): «Оплата послуг спортивної риболовлі 12.12.2026»
+  const destination = `Оплата послуг спортивної риболовлі ${date.split('-').reverse().join('.')}`;
   const self = `${url.protocol}//${url.host}`;
   const back = new URL('winter', env.SITE_URL.replace(/\/?$/, '/'));
   back.searchParams.set('paid', `${date}~${id}`);
