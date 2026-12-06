@@ -115,10 +115,13 @@ header p{margin:2px 0 0;font-size:13px;opacity:.85}
 #successMsg p{margin:6px 0;opacity:.95}
 #successMsg .big{font-size:48px;margin-bottom:8px}
 #successMsg .pay-btn,#payResult .pay-btn{display:block;width:100%;margin:18px 0 6px;padding:15px;background:#fff;color:#005356;border:none;border-radius:10px;font-size:17px;font-weight:800;cursor:pointer;box-shadow:0 4px 14px #0003}
-#successMsg .pay-btn:disabled{opacity:.6;cursor:wait}
 .pay-note{font-size:12px;opacity:.85}
 .pay-methods{font-size:12px;opacity:.8;margin-top:4px}
-.link-btn{background:none;border:none;color:#fff;text-decoration:underline;font-size:14px;cursor:pointer;margin-top:12px;opacity:.9}
+.link-btn{display:block;margin:14px auto 0;background:none;border:none;color:#fff;text-decoration:underline;font-size:14px;cursor:pointer;opacity:.9}
+#prCancel{opacity:.75;font-size:13px}
+.pay-timer{display:inline-block;margin:12px 0 2px;background:#ffffff22;border-radius:20px;padding:6px 14px;font-size:14px}
+.pay-timer b{font-variant-numeric:tabular-nums;font-size:16px}
+.pay-timer.low{background:#f6b60a;color:#3a2a00}
 #payResult{display:none;background:#005356;color:#fff;border-radius:14px;padding:28px 20px;text-align:center}
 #payResult.fail{background:#8e2f25}
 #payResult.wait{background:#5d6b6b}
@@ -249,29 +252,25 @@ header p{margin:2px 0 0;font-size:13px;opacity:.85}
 
   <!-- Успіх -->
   <div id="successMsg">
-    <div class="big" id="successIcon">🎉</div>
-    <h2 id="successTitle">Бронювання отримано!</h2>
+    <div class="big">🎉</div>
+    <h2>Бронювання отримано!</h2>
     <p id="successDetails"></p>
-    <!-- Онлайн-оплата (якщо налаштовано PAY_API) -->
-    <div id="payBlock" style="display:none">
-      <p style="margin-top:14px;font-size:14px">Залишився один крок: <strong>оплата</strong>.<br>Бронювання діє після оплати.</p>
-      <button class="pay-btn" id="payBtn" onclick="startPay()">💳 Оплатити <span id="payAmount"></span> грн</button>
-      <div class="pay-methods">Картка · Apple Pay · Google Pay · monobank</div>
-      <div class="error-msg" id="payErr" style="color:#ffd7d2;margin-top:8px"></div>
-      <button class="link-btn" id="payCheckBtn" style="display:none" onclick="openPayResult(lastBooking)">Я оплатив — перевірити</button>
-    </div>
-    <p id="successNote" style="margin-top:16px;font-size:13px">Адміністратор звʼяжеться з вами для підтвердження.<br>До зустрічі на льоду! ❄️🎣</p>
+    <p style="margin-top:16px;font-size:13px">Адміністратор звʼяжеться з вами для підтвердження.<br>До зустрічі на льоду! ❄️🎣</p>
     <button onclick="resetForm()" style="margin-top:20px;padding:10px 24px;background:#fff;color:#005356;border:none;border-radius:8px;font-weight:700;cursor:pointer">Забронювати ще раз</button>
   </div>
 
-  <!-- Результат оплати (повернення з mono) -->
+  <!-- Бронювання, що очікує оплату / результат оплати.
+       Поки бронювання не оплачене і не скасоване, на цьому пристрої показується тільки воно. -->
   <div id="payResult">
     <div class="big" id="prIcon">⏳</div>
     <h2 id="prTitle">Перевіряємо оплату…</h2>
     <p id="prText"></p>
-    <button class="pay-btn" id="prRetry" style="display:none" onclick="startPay(prBooking)">💳 Спробувати ще раз</button>
-    <button class="pay-btn" id="prCheck" style="display:none" onclick="openPayResult(prBooking)">🔄 Перевірити ще раз</button>
-    <button class="link-btn" onclick="closePayResult()">Забронювати ще раз</button>
+    <button class="pay-btn" id="prPay" style="display:none" onclick="startPay(prBooking)">💳 Оплатити <span id="prAmount"></span> грн</button>
+    <div class="pay-methods" id="prMethods" style="display:none">Картка · Apple Pay · Google Pay · monobank</div>
+    <div class="error-msg" id="prErr" style="color:#ffd7d2;margin-top:8px"></div>
+    <button class="link-btn" id="prCheck" style="display:none" onclick="openPayResult(prBooking)">🔄 Я вже оплатив — перевірити</button>
+    <button class="link-btn" id="prCancel" style="display:none" onclick="cancelBooking()">✖ Скасувати бронювання</button>
+    <button class="pay-btn" id="prNew" style="display:none" onclick="closePayResult()">Забронювати ще раз</button>
   </div>
 </div>
 
@@ -347,7 +346,7 @@ header p{margin:2px 0 0;font-size:13px;opacity:.85}
 
     <div class="card">
       <h2 style="font-size:16px">📌 Бронювання</h2>
-      <p style="font-size:14px;margin:0 0 10px">Бронювання <strong>обовʼязкове</strong>.</p>
+      <p style="font-size:14px;margin:0 0 10px">Бронювання <strong>обовʼязкове</strong>. Діє після онлайн-оплати; неоплачене бронювання скасовується через <strong>30 хв</strong>.</p>
       <p class="warn-box" style="margin:0 0 14px">❗ За порушення умов риболовлю припиняють без повернення оплати.</p>
       <p style="font-size:14px;margin:0">З питань звертайтесь: <a href="tel:+380638454040" style="color:#005356;font-weight:700">063 845 40 40</a></p>
     </div>
@@ -374,6 +373,7 @@ const WINTER = {
   comboRodPrice: 200,      // ціна вудки при максимальній кількості жерлиць
   zPrice: 100,             // ціна однієї жерлиці
   zMax: 5,
+  payHoldMin: 30,          // хвилин на онлайн-оплату; таке саме число — HOLD_MIN у payments/worker.js
   types: {
     peaceful: { icon:'🐟', name:'Мирна риба',
       info:`<strong>Мормишка, безмотилка, поплавок, фідер</strong>. Обидва озера.<ul>
@@ -687,23 +687,35 @@ async function submitBooking(){
   const p = calcPrice(selectedType, zCount);
   showLoading(true);
   try{
+    const createdAt = new Date().toISOString();
     const newRef = db.ref(`winterBookings/${selectedDate}`).push({
       date: selectedDate, name, phone,
       type: selectedType, zherlytsi: zCount,
       combo: p.combo, price: p.total,
       source: isInTelegram ? 'telegram' : 'web',
-      createdAt: new Date().toISOString(),
+      createdAt,
     });
     await newRef;
-    lastBooking = {date: selectedDate, id: newRef.key, price: p.total};
-
     const t = WINTER.types[selectedType];
+
+    // Онлайн-оплата: бронювання зберігається на пристрої і показується, доки його не оплатять
+    // або не скасують. Адмінам Telegram прийде лише після оплати (його надсилає сервер оплати).
+    if(PAY_URL){
+      const b = {date: selectedDate, id: newRef.key, price: p.total, type: selectedType, zherlytsi: zCount, name,
+                 holdUntil: new Date(Date.parse(createdAt) + WINTER.payHoldMin*60000).toISOString()};
+      savePending(b);
+      showLoading(false);
+      if(isInTelegram) tg.MainButton.hide();
+      showPendingView(b, '');
+      return;
+    }
+
     const msg = `❄️ Нове зимове бронювання!\n\n`+
       `📅 ${formatDateUA(selectedDate)}\n`+
       (selectedType!=='none' ? `${t.icon} ${t.name}\n` : '')+
       (zCount ? `🚩 Жерлиці: ${zCount} (друге озеро)\n` : '')+
       `💰 Сума: ${p.total} грн${p.combo?' (комбо)':''}\n`+
-      `👤 ${name}\n📞 ${phone}\n\n⏳ Очікує оплату${PAY_URL?' (онлайн, mono)':''}`;
+      `👤 ${name}\n📞 ${phone}\n\n⏳ Очікує оплату`;
     if(typeof TG_BOT_TOKEN!=='undefined'){
       (TG_ADMIN_IDS||[]).forEach(id=>fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`,{
         method:'POST', headers:{'Content-Type':'application/json'},
@@ -714,7 +726,6 @@ async function submitBooking(){
     showLoading(false);
     document.getElementById('successDetails').innerHTML =
       `${esc(formatDateUA(selectedDate))}<br>${selectedType!=='none'?esc(t.name):''}${selectedType!=='none'&&zCount?' + ':''}${zCount?zCount+' жерл. (друге озеро)':''}<br><strong style="font-size:20px">${p.total} грн</strong>`;
-    setupPayBlock(p.total);
     document.getElementById('bookingForm').style.display='none';
     document.getElementById('successMsg').style.display='block';
     window.scrollTo(0,0);
@@ -733,7 +744,6 @@ function resetForm(){
   document.getElementById('agreeRules').checked=false;
   updateAgree();
   document.getElementById('successMsg').style.display='none';
-  lastBooking = null;
   renderTypes(); renderZ(); renderAll();
   window.scrollTo(0,0);
 }
@@ -792,31 +802,82 @@ function hideRules(){
 
 /* ===== 💳 Онлайн-оплата (plata by mono через Cloudflare Worker) =====
    PAY_API задається в config.js. Поки його немає, оплата не показується,
-   і сторінка працює як раніше (адмін позначає оплату вручну). */
+   і сторінка працює як раніше (адмін позначає оплату вручну).
+   Неоплачене бронювання зберігається в localStorage: доки його не оплатять
+   або не скасують, сторінка показує тільки його. */
 const PAY_URL = (typeof PAY_API !== 'undefined' && PAY_API) ? String(PAY_API).replace(/\/$/,'') : '';
-let lastBooking = null;   // {date, id, price} щойно створеного бронювання
-let prBooking = null;     // бронювання на екрані результату оплати
+const PENDING_KEY = 'winterPending';
+let prBooking = null;     // бронювання на екрані оплати: {date, id, price, type, zherlytsi, name}
 let prTimer = null;
+let cdTimer = null;       // зворотний відлік часу на оплату
 
-function setupPayBlock(total){
-  const online = !!PAY_URL && total > 0;
-  document.getElementById('payBlock').style.display = online ? 'block' : 'none';
-  document.getElementById('payAmount').textContent = total;
-  document.getElementById('payErr').style.display = 'none';
-  document.getElementById('payBtn').disabled = false;
-  document.getElementById('payCheckBtn').style.display = 'none';
-  document.getElementById('successIcon').textContent = online ? '📝' : '🎉';
-  document.getElementById('successTitle').textContent = online ? 'Бронювання створено!' : 'Бронювання отримано!';
-  document.getElementById('successNote').innerHTML = online
-    ? 'Не вийшло оплатити? Зателефонуйте: <a href="tel:+380638454040" style="color:#fff">063 845 40 40</a>'
-    : 'Адміністратор звʼяжеться з вами для підтвердження.<br>До зустрічі на льоду! ❄️🎣';
+function savePending(b){ try{ localStorage.setItem(PENDING_KEY, JSON.stringify(b)); }catch(e){} }
+function getPending(){ try{ return JSON.parse(localStorage.getItem(PENDING_KEY)||'null'); }catch(e){ return null; } }
+function clearPending(){ try{ localStorage.removeItem(PENDING_KEY); }catch(e){} }
+
+function bookingDetails(b){
+  const what = [b.type && b.type!=='none' ? WINTER.types[b.type]?.name : '', b.zherlytsi ? `${b.zherlytsi} жерл. (друге озеро)` : ''].filter(Boolean).join(' + ');
+  return `${esc(formatDateUA(b.date))}${what?'<br>'+esc(what):''}${b.price?`<br><strong style="font-size:20px">${b.price} грн</strong>`:''}`;
+}
+
+// Показати екран оплати. opts: {pay, check, cancel, again}
+function setPR(kind, icon, title, html, opts={}){
+  clearTimeout(prTimer);
+  clearInterval(cdTimer);
+  document.getElementById('successMsg').style.display = 'none';
+  document.getElementById('bookingForm').style.display = 'none';
+  document.getElementById('closedMsg').style.display = 'none';
+  const el = document.getElementById('payResult');
+  el.style.display = 'block';
+  el.className = kind;
+  document.getElementById('prIcon').textContent = icon;
+  document.getElementById('prTitle').textContent = title;
+  document.getElementById('prText').innerHTML = html;
+  document.getElementById('prAmount').textContent = prBooking?.price || '';
+  document.getElementById('prPay').style.display     = opts.pay ? 'block' : 'none';
+  document.getElementById('prMethods').style.display = opts.pay ? 'block' : 'none';
+  document.getElementById('prCheck').style.display   = opts.check ? 'block' : 'none';
+  document.getElementById('prCancel').style.display  = opts.cancel ? 'block' : 'none';
+  document.getElementById('prNew').style.display     = opts.again ? 'block' : 'none';
+  document.getElementById('prErr').style.display = 'none';
+  if(isInTelegram) tg.MainButton.hide();
+}
+
+function showPendingView(b, note){
+  prBooking = b;
+  const timer = b.holdUntil ? `<br><span class="pay-timer" id="prCountdown">⏱ Залишилось <b>--:--</b> на оплату</span>` : '';
+  setPR('', '🧾', 'Бронювання очікує оплату',
+    bookingDetails(b) + timer + `<br><br>${note ? note+'<br>' : ''}Бронювання діє лише після оплати.<br><span class="pay-note">Неоплачене бронювання скасовується автоматично через ${WINTER.payHoldMin} хв.</span>`,
+    {pay:true, check:!!b.payStarted, cancel:true});
+  if(b.holdUntil) startCountdown(b);
+  window.scrollTo(0,0);
+}
+
+// Зворотний відлік; коли час вийшов — питаємо сервер (він скасує бронювання, якщо оплати немає)
+function startCountdown(b){
+  clearInterval(cdTimer);
+  const end = Date.parse(b.holdUntil);
+  const tick = ()=>{
+    const el = document.getElementById('prCountdown');
+    if(!el || prBooking !== b){ clearInterval(cdTimer); return; }
+    const left = Math.max(0, Math.round((end - Date.now())/1000));
+    el.querySelector('b').textContent = `${Math.floor(left/60)}:${pad(left%60)}`;
+    el.classList.toggle('low', left < 5*60);
+    if(left <= 0){ clearInterval(cdTimer); setTimeout(()=>{ if(prBooking===b) openPayResult(b); }, 3000); }
+  };
+  tick();
+  cdTimer = setInterval(tick, 1000);
+}
+
+function prError(msg){
+  const e = document.getElementById('prErr');
+  e.textContent = msg; e.style.display = 'block';
 }
 
 async function startPay(b){
-  b = b || lastBooking;
+  b = b || prBooking;
   if(!b || !PAY_URL) return;
-  const err = document.getElementById('payErr');
-  err.style.display = 'none';
+  document.getElementById('prErr').style.display = 'none';
   showLoading(true);
   try{
     const r = await fetch(`${PAY_URL}/pay`, {
@@ -824,76 +885,97 @@ async function startPay(b){
       body: JSON.stringify({date:b.date, id:b.id}),
     });
     const j = await r.json().catch(()=>({}));
-    if(r.status===409){ showLoading(false); openPayResult(b); return; }   // уже оплачено
+    if(r.status===409){ showLoading(false); openPayResult(b); return; }                 // уже оплачено
+    if(r.status===404 || r.status===410){ showLoading(false); dropPending(j.error); return; }
     if(!r.ok || !j.pageUrl) throw new Error(j.error || `помилка ${r.status}`);
-    try{ localStorage.setItem('winterPending', JSON.stringify(b)); }catch(e){}
+    b.payStarted = true;
+    if(j.holdUntil) b.holdUntil = j.holdUntil;
+    savePending(b);
     if(isInTelegram){
       // У Telegram відкриваємо оплату в браузері (там працюють Apple/Google Pay)
       showLoading(false);
       tg.openLink(j.pageUrl);
-      document.getElementById('payCheckBtn').style.display = 'inline-block';
+      showPendingView(b, '');
     }else{
       location.href = j.pageUrl;
     }
   }catch(e){
     showLoading(false);
-    const msg = 'Не вдалося відкрити оплату: '+e.message+'. Спробуйте ще раз або зателефонуйте 063 845 40 40.';
-    if(document.getElementById('payResult').style.display==='block'){
-      document.getElementById('prText').textContent = msg;
-    }else{ err.textContent = msg; err.style.display = 'block'; }
+    prError('Не вдалося відкрити оплату: '+e.message+'. Спробуйте ще раз або зателефонуйте 063 845 40 40.');
   }
 }
 
-// Екран після повернення з monobank: ?paid=YYYY-MM-DD~id
-function openPayResult(b){
+async function cancelBooking(){
+  const b = prBooking;
+  if(!b || !confirm('Скасувати це бронювання?')) return;
+  showLoading(true);
+  try{
+    const r = await fetch(`${PAY_URL}/cancel`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({date:b.date, id:b.id}),
+    });
+    const j = await r.json().catch(()=>({}));
+    showLoading(false);
+    if(r.status===409){ openPayResult(b); return; }       // встигли оплатити — покажемо оплату
+    if(!r.ok) throw new Error(j.error || `помилка ${r.status}`);
+    clearPending();
+    closePayResult();
+  }catch(e){
+    showLoading(false);
+    prError('Не вдалося скасувати: '+e.message);
+  }
+}
+
+// Бронювання більше немає (минуло / видалене адміном) — забуваємо його
+function dropPending(reason){
+  clearPending();
+  prBooking = null;
+  setPR('wait', 'ℹ️', 'Бронювання більше не активне', esc(reason||'Бронювання не знайдено.')+'<br>Можете забронювати знову.', {again:true});
+}
+
+// Перевірити стан оплати на сервері. fromReturn — щойно повернулися зі сторінки mono.
+function openPayResult(b, fromReturn){
   if(!b || !PAY_URL) return;
   prBooking = b;
-  clearTimeout(prTimer);
-  document.getElementById('successMsg').style.display = 'none';
-  document.getElementById('bookingForm').style.display = 'none';
-  document.getElementById('closedMsg').style.display = 'none';
-  document.getElementById('payResult').style.display = 'block';
-  if(isInTelegram) tg.MainButton.hide();
   window.scrollTo(0,0);
-  pollPay(0);
+  pollPay(0, !!fromReturn);
 }
-function setPR(kind, icon, title, text, retry, check){
-  const el = document.getElementById('payResult');
-  el.className = kind;
-  document.getElementById('prIcon').textContent = icon;
-  document.getElementById('prTitle').textContent = title;
-  document.getElementById('prText').innerHTML = text;
-  document.getElementById('prRetry').style.display = retry ? 'block' : 'none';
-  document.getElementById('prCheck').style.display = check ? 'block' : 'none';
-}
-async function pollPay(attempt){
-  setPR('wait','⏳','Перевіряємо оплату…','Зачекайте кілька секунд.',false,false);
-  let j = null;
+async function pollPay(attempt, fromReturn, quiet){
+  if(!quiet) setPR('wait','⏳','Перевіряємо оплату…','Зачекайте кілька секунд.');
+  let j, r;
   try{
-    const r = await fetch(`${PAY_URL}/status?date=${encodeURIComponent(prBooking.date)}&id=${encodeURIComponent(prBooking.id)}`);
+    r = await fetch(`${PAY_URL}/status?date=${encodeURIComponent(prBooking.date)}&id=${encodeURIComponent(prBooking.id)}`);
     j = await r.json();
-    if(!r.ok) throw new Error(j.error || r.status);
   }catch(e){
-    setPR('fail','⚠️','Не вдалося перевірити оплату', esc(String(e.message||e))+'<br>Спробуйте ще раз або зателефонуйте 063 845 40 40.', false, true);
+    showPendingView(prBooking, 'Не вдалося перевірити оплату: немає звʼязку.');
     return;
   }
-  const what = [j.type && j.type!=='none' ? WINTER.types[j.type]?.name : '', j.zherlytsi ? `${j.zherlytsi} жерл. (друге озеро)` : ''].filter(Boolean).join(' + ');
-  const details = `${esc(formatDateUA(j.date))}<br>${esc(what)}<br><strong style="font-size:20px">${j.amount} грн</strong>`;
+  if(r.status===404 || r.status===410){ dropPending(j.error || 'Бронювання не знайдено.'); return; }
+  if(!r.ok){ showPendingView(prBooking, 'Не вдалося перевірити оплату ('+esc(j.error||r.status)+').'); return; }
+
+  Object.assign(prBooking, {date:j.date, type:j.type, zherlytsi:j.zherlytsi, price:j.amount, holdUntil:j.holdUntil||prBooking.holdUntil});
   if(j.paid){
-    try{ localStorage.removeItem('winterPending'); }catch(e){}
-    setPR('','✅','Оплату отримано!', details+'<br><br>Бронювання підтверджене. До зустрічі на льоду! ❄️🎣<br><span class="pay-note">Візьміть із собою рятувальні шипи та мотузку.</span>', false, false);
-  }else if(j.status==='failure' || j.status==='expired' || j.status==='reversed'){
-    setPR('fail','❌','Оплата не пройшла', details+'<br><br>Кошти не списано. Спробуйте ще раз.', true, false);
-  }else if(attempt < 8){
-    prTimer = setTimeout(()=>pollPay(attempt+1), 2500);
-  }else{
-    setPR('wait','⏳','Оплата ще обробляється', details+'<br><br>Якщо ви вже оплатили, статус оновиться за хвилину.', true, true);
+    clearPending();
+    setPR('','✅','Оплату отримано!', bookingDetails(prBooking)+'<br><br>Бронювання підтверджене. До зустрічі на льоду! ❄️🎣<br><span class="pay-note">Візьміть із собою рятувальні шипи та мотузку.</span>', {again:true});
+    return;
   }
+  // Банк ще обробляє платіж (або webhook ще не дійшов одразу після повернення)
+  const busy = j.status==='processing' || j.status==='hold' || (fromReturn && j.status==='created' && attempt<2);
+  if(busy){
+    if(attempt < 8){ prTimer = setTimeout(()=>pollPay(attempt+1, fromReturn), 2500); return; }
+    setPR('wait','⏳','Оплата ще обробляється', bookingDetails(prBooking)+'<br><br>Якщо ви вже оплатили, статус оновиться за хвилину.', {check:true});
+    return;
+  }
+  savePending(prBooking);
+  const note = j.status==='failure' ? '❌ Оплата не пройшла, кошти не списано.'
+             : j.status==='expired' ? 'Час на оплату минув — натисніть «Оплатити» ще раз.'
+             : '';
+  showPendingView(prBooking, note);
 }
 function closePayResult(){
   clearTimeout(prTimer);
+  prBooking = null;
   document.getElementById('payResult').style.display = 'none';
-  history.replaceState(null, '', location.pathname);
   resetForm();
 }
 
@@ -944,9 +1026,23 @@ db.ref('winterSettings').on('value', snap=>{
   settings = {message:'Не вдалося завантажити розклад. Оновіть сторінку або зателефонуйте нам.'};
   renderAll();
 });
-(function checkPayReturn(){
+// Повернення зі сторінки mono (?paid=YYYY-MM-DD~id) або незавершене бронювання на цьому пристрої
+(function restorePending(){
+  if(!PAY_URL) return;
   const m = /^(\d{4}-\d{2}-\d{2})~([A-Za-z0-9_-]+)$/.exec(new URLSearchParams(location.search).get('paid')||'');
-  if(m) openPayResult({date:m[1], id:m[2]});
+  let b = getPending();
+  if(m){
+    if(!b || b.id !== m[2]) b = {date:m[1], id:m[2]};
+    savePending(b);
+    history.replaceState(null, '', location.pathname);   // оновлення сторінки бере дані з localStorage
+    openPayResult(b, true);
+    return;
+  }
+  if(!b) return;
+  if(b.date < ymd(new Date())){ clearPending(); return; }  // день уже минув
+  if(b.holdUntil && Date.parse(b.holdUntil) <= Date.now()){ openPayResult(b); return; }  // час вийшов — сервер скасує
+  showPendingView(b, '');      // показуємо одразу, а стан тихо уточнюємо на сервері
+  pollPay(0, false, true);
 })();
 db.ref('winterDays').on('value', snap=>{
   daysData = snap.val() || {};

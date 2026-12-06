@@ -14,3 +14,7 @@ compatibility_date = "2026-11-01"
 FIREBASE_DB_URL = "https://ВСТАВТЕ-АДРЕСУ-БАЗИ.firebasedatabase.app"
 SITE_URL = "https://ozero.didyliv.com.ua"
 ALLOWED_ORIGINS = "https://ozero.didyliv.com.ua"
+
+# Кожні 5 хв прибирати неоплачені бронювання, у яких минув час на оплату (HOLD_MIN у worker.js)
+[triggers]
+crons = ["*/5 * * * *"]

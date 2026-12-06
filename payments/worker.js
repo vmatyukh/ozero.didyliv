@@ -15,14 +15,22 @@
 // Маршрути:
 //   POST /pay      {date, id}  → {pageUrl}       створити рахунок і отримати посилання на оплату
 //   GET  /status?date=&id=     → {paid, status}  стан оплати (для екрана повернення)
+//   POST /cancel   {date, id}  → {ok}            скасувати неоплачене бронювання (рахунок анулюється)
 //   POST /webhook              ← monobank        підтвердження оплати (підпис x-sign перевіряється)
+//   cron (кожні 5 хв)                               видаляє неоплачені бронювання, у яких минув час на оплату
+//                                                   (Cloudflare → Worker → Settings → Trigger Events → Cron: */5 * * * *)
+//
+// Telegram адмінам надсилається лише після оплати: неоплачені заявки їх не турбують.
 // ============================================================
 
 // ⚠️ Ціни — такі самі, як у WINTER в winter.html / admin.html.
 // Сума рахунку рахується тут, а не береться з браузера.
 const PRICES = { rodPrice: 400, comboRodPrice: 200, zPrice: 100, zMax: 5 };
 const TYPE_NAMES = { peaceful: 'Мирна риба', predator: 'Хижак', none: 'Жерлиці' };
-const INVOICE_TTL = 60 * 60;            // рахунок дійсний 1 годину
+// ⏱ Скільки тримаємо неоплачене бронювання (від createdAt). Таке саме число — WINTER.payHoldMin у winter.html.
+// Рахунок mono діє рівно до кінця цього часу; прострочені бронювання прибирає cron (scheduled нижче).
+const HOLD_MIN = 30;
+const MIN_INVOICE_SEC = 5 * 60;         // якщо до кінця лишилось менше — даємо 5 хв, щоб встигнути оплатити
 const MONO = 'https://api.monobank.ua';
 
 function calcPrice(type, z) {
@@ -41,6 +49,7 @@ export default {
     try {
       if (url.pathname === '/webhook' && req.method === 'POST') return await handleWebhook(req, env);
       if (url.pathname === '/pay' && req.method === 'POST')     return json(await handlePay(req, env, url), 200, cors);
+      if (url.pathname === '/cancel' && req.method === 'POST')  return json(await handleCancel(req, env), 200, cors);
       if (url.pathname === '/status' && req.method === 'GET')   return json(await handleStatus(url, env), 200, cors);
       return json({ error: 'not found' }, 404, cors);
     } catch (e) {
@@ -49,7 +58,55 @@ export default {
       return json({ error: e.message }, status, cors);
     }
   },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(cleanupExpired(env));
+  },
 };
+
+/* ---------- Час на оплату ---------- */
+function holdUntil(b) {
+  const created = Math.min(Date.parse(b.createdAt) || Date.now(), Date.now());   // createdAt з майбутнього не продовжує час
+  return created + HOLD_MIN * 60 * 1000;
+}
+const needsPayment = b => !b.payment && b.source !== 'admin' && !b.createdBy;
+
+// Звільнити неоплачене бронювання: спершу анулювати рахунок mono, потім видалити.
+// Повертає 'deleted' | 'paid' | 'processing' | 'error'.
+async function releaseBooking(env, key, b) {
+  if (b.payment) return 'paid';
+  if (b.mono?.invoiceId) {
+    const st = await monoGet(env, `/api/merchant/invoice/status?invoiceId=${encodeURIComponent(b.mono.invoiceId)}`);
+    if (['success', 'processing', 'hold'].includes(st.status)) {
+      await applyInvoice(env, st);
+      return st.status === 'success' ? 'paid' : 'processing';
+    }
+    if (st.status !== 'expired') {
+      try { await mono(env, '/api/merchant/invoice/remove', { invoiceId: b.mono.invoiceId }); }
+      catch (e) { if (st.status !== 'failure') return 'error'; }
+    }
+  }
+  await fbDelete(env, `winterBookings/${key}`);
+  return 'deleted';
+}
+
+// Якщо час на оплату минув — звільняємо. true, якщо бронювання видалено.
+async function expireIfOverdue(env, key, b) {
+  if (!needsPayment(b) || Date.now() < holdUntil(b)) return false;
+  return (await releaseBooking(env, key, b)) === 'deleted';
+}
+
+async function cleanupExpired(env) {
+  const today = kyivToday();
+  const all = await fbGet(env, 'winterBookings', { orderBy: '"$key"', startAt: `"${today}"` }) || {};
+  let n = 0;
+  for (const [date, day] of Object.entries(all)) {
+    for (const [id, b] of Object.entries(day || {})) {
+      try { if (await expireIfOverdue(env, `${date}/${id}`, b)) n++; }
+      catch (e) { console.error('cleanup', date, id, e.message); }
+    }
+  }
+  if (n) console.log(`cleanup: видалено ${n} неоплачених бронювань`);
+}
 
 /* ---------- /pay ---------- */
 async function handlePay(req, env, url) {
@@ -59,13 +116,15 @@ async function handlePay(req, env, url) {
   if (!b) throw httpError(404, 'Бронювання не знайдено');
   if (b.payment) throw httpError(409, 'Бронювання вже оплачено');
   if (date < kyivToday()) throw httpError(410, 'Цей день уже минув');
+  if (await expireIfOverdue(env, key, b)) throw httpError(410, 'Час на оплату минув, бронювання скасовано');
+  const until = holdUntil(b);
 
   const amount = calcPrice(b.type, b.zherlytsi);
   if (amount <= 0) throw httpError(400, 'Нульова сума');
 
   // Якщо є ще живий рахунок на ту саму суму — віддаємо його, а не плодимо нові
   if (b.mono?.pageUrl && b.mono.status === 'created' && b.mono.amount === amount &&
-      Date.now() < Date.parse(b.mono.expiresAt || 0) - 5 * 60 * 1000) {
+      Date.now() < Date.parse(b.mono.expiresAt || 0) - 60 * 1000) {
     return { pageUrl: b.mono.pageUrl };
   }
 
@@ -75,6 +134,8 @@ async function handlePay(req, env, url) {
   const back = new URL('winter', env.SITE_URL.replace(/\/?$/, '/'));
   back.searchParams.set('paid', `${date}~${id}`);
 
+  // Рахунок живе до кінця часу на оплату (але не менше 5 хв)
+  const validity = Math.max(MIN_INVOICE_SEC, Math.ceil((until - Date.now()) / 1000));
   const inv = await mono(env, '/api/merchant/invoice/create', {
     amount: amount * 100,
     ccy: 980,
@@ -84,15 +145,15 @@ async function handlePay(req, env, url) {
     },
     redirectUrl: back.toString(),
     webHookUrl: `${self}/webhook`,
-    validity: INVOICE_TTL,
+    validity: validity,
   });
 
   await fbPatch(env, `winterBookings/${key}/mono`, {
     invoiceId: inv.invoiceId, pageUrl: inv.pageUrl, amount, status: 'created',
-    expiresAt: new Date(Date.now() + INVOICE_TTL * 1000).toISOString(),
+    expiresAt: new Date(Date.now() + validity * 1000).toISOString(),
     modifiedDate: null,
   });
-  return { pageUrl: inv.pageUrl };
+  return { pageUrl: inv.pageUrl, holdUntil: new Date(until).toISOString() };
 }
 
 /* ---------- /status ---------- */
@@ -104,14 +165,30 @@ async function handleStatus(url, env) {
   // Webhook міг ще не дійти — питаємо monobank напряму
   if (!b.payment && b.mono?.invoiceId) {
     const st = await monoGet(env, `/api/merchant/invoice/status?invoiceId=${encodeURIComponent(b.mono.invoiceId)}`);
-    b = (await applyInvoice(env, st)) || b;
+    if (st.reference === key) b = (await applyInvoice(env, st)) || b;
   }
+  if (!b.payment && await expireIfOverdue(env, key, b)) throw httpError(410, 'Час на оплату минув, бронювання скасовано');
   return {
     paid: !!b.payment,
     status: b.payment ? 'success' : (b.mono?.status || 'none'),
     amount: b.price,
     date: b.date, type: b.type, zherlytsi: b.zherlytsi || 0,
+    holdUntil: needsPayment(b) ? new Date(holdUntil(b)).toISOString() : null,
   };
+}
+
+/* ---------- /cancel ---------- */
+async function handleCancel(req, env) {
+  const { date, id } = await req.json().catch(() => ({}));
+  const key = checkKey(date, id);
+  const b = await fbGet(env, `winterBookings/${key}`);
+  if (!b) return { ok: true };                                  // уже немає
+  if (b.source === 'admin' || b.createdBy) throw httpError(403, 'Це бронювання може скасувати лише адміністратор');
+  const res = await releaseBooking(env, key, b);
+  if (res === 'paid')       throw httpError(409, 'Бронювання вже оплачено');
+  if (res === 'processing') throw httpError(409, 'Оплата вже обробляється');
+  if (res === 'error')      throw httpError(502, 'Не вдалося скасувати рахунок. Спробуйте ще раз.');
+  return { ok: true };
 }
 
 /* ---------- /webhook ---------- */
@@ -131,7 +208,11 @@ async function applyInvoice(env, inv) {
   let key;
   try { key = checkKey(date, id); } catch { return null; }
   const b = await fbGet(env, `winterBookings/${key}`);
-  if (!b) return null;
+  if (!b) {
+    if (inv.status === 'success')   // оплата прийшла, а бронювання вже видалене — треба повернути гроші
+      await tg(env, `⚠️ Оплата за видалене бронювання!\n\n📅 ${fmtDate(date)}\n💰 ${(inv.finalAmount ?? inv.amount ?? 0) / 100} грн\n🧾 ${inv.invoiceId}\n\nЗнайдіть платіж у web.monobank.ua і зробіть повернення.`);
+    return null;
+  }
   // Рахунок не від цього бронювання (наприклад, старий) — ігноруємо, якщо він не оплачений
   if (b.mono?.invoiceId && b.mono.invoiceId !== inv.invoiceId && inv.status !== 'success') return b;
   // Webhook-и можуть приходити не по черзі: актуальний той, у кого більший modifiedDate
@@ -161,10 +242,11 @@ async function applyInvoice(env, inv) {
   if (justPaid) {
     const mismatch = paidUah !== b.price ? `\n⚠️ Сума в бронюванні: ${b.price} грн` : '';
     await tg(env,
-      `💳 Оплачено онлайн (mono)\n\n📅 ${fmtDate(date)}\n👤 ${b.name}\n📞 ${b.phone}\n` +
-      `${b.type !== 'none' ? '🎣 ' + TYPE_NAMES[b.type] + '\n' : ''}` +
+      `❄️ Нове зимове бронювання — оплачено ✅\n\n📅 ${fmtDate(date)}\n` +
+      `${b.type !== 'none' ? (b.type === 'predator' ? '🎣 ' : '🐟 ') + TYPE_NAMES[b.type] + '\n' : ''}` +
       `${b.zherlytsi ? `🚩 Жерлиці: ${b.zherlytsi} (друге озеро)\n` : ''}` +
-      `💰 ${paidUah} грн${mismatch}`);
+      `💰 ${paidUah} грн${b.combo ? ' (комбо)' : ''} · 💳 mono${mismatch}\n` +
+      `👤 ${b.name}\n📞 ${b.phone}`);
   }
   if (inv.status === 'reversed' && b.payment === 'mono') {
     await tg(env, `↩️ Повернення коштів (mono)\n\n📅 ${fmtDate(date)}\n👤 ${b.name}\n💰 ${paidUah} грн`);
@@ -192,9 +274,6 @@ async function verifySign(env, body, signB64) {
   const check = key => crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, sig, body);
   if (await check(await getPubKey(env))) return true;
   return check(await getPubKey(env, true));      // ключ міг змінитися
-}
-async function verifyWithKey(key, body, signB64) {
-  return crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, derToRaw(b64ToBytes(signB64)), body);
 }
 // WebCrypto чекає підпис як r||s (64 байти), а monobank дає ASN.1 DER
 function derToRaw(der) {
@@ -224,7 +303,7 @@ async function mono(env, path, body) {
   });
   const t = await r.text();
   if (!r.ok) { console.error('mono', path, r.status, t); throw httpError(502, 'monobank: ' + (safeJson(t)?.errText || r.status)); }
-  return JSON.parse(t);
+  return safeJson(t) ?? {};
 }
 async function monoGet(env, path) {
   const r = await fetch(MONO + path, { headers: { 'X-Token': env.MONO_TOKEN } });
@@ -234,17 +313,23 @@ async function monoGet(env, path) {
 }
 
 /* ---------- Firebase REST ---------- */
-function fbUrl(env, path) {
-  return `${env.FIREBASE_DB_URL.replace(/\/$/, '')}/${path}.json?auth=${encodeURIComponent(env.FIREBASE_SECRET)}`;
+function fbUrl(env, path, query) {
+  const q = new URLSearchParams({ auth: env.FIREBASE_SECRET, ...(query || {}) });
+  return `${env.FIREBASE_DB_URL.replace(/\/$/, '')}/${path}.json?${q}`;
 }
-async function fbGet(env, path) {
-  const r = await fetch(fbUrl(env, path));
+async function fbGet(env, path, query) {
+  const r = await fetch(fbUrl(env, path, query));
   if (!r.ok) throw new Error('firebase get ' + r.status);
   return r.json();
 }
 async function fbPatch(env, path, data) {
   const r = await fetch(fbUrl(env, path), { method: 'PATCH', body: JSON.stringify(data) });
   if (!r.ok) throw new Error('firebase patch ' + r.status + ' ' + await r.text());
+}
+
+async function fbDelete(env, path) {
+  const r = await fetch(fbUrl(env, path), { method: 'DELETE' });
+  if (!r.ok) throw new Error('firebase delete ' + r.status);
 }
 
 /* ---------- Telegram ---------- */

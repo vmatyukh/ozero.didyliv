@@ -329,6 +329,7 @@ button.danger{background:#fdd}
 
   <fieldset>
     <legend id="winterListLegend">📋 Бронювання</legend>
+    <div id="winterPendingBar" style="display:none;font-size:13px;color:#666;margin:0 0 8px"></div>
     <div id="winterTable"></div>
   </fieldset>
   <pre id="statusWinter" style="font-size:12px;color:#555;white-space:pre-wrap"></pre>
@@ -2082,7 +2083,13 @@ function setStatusWinter(t){ const el=$('statusWinter'); if(el) el.textContent=t
 
 let winterSettings = {};
 let winterDays = {};
-let winterRows = [];
+let winterRows = [];        // те, що показуємо (без неоплачених онлайн-заявок, якщо їх сховано)
+let winterAllRows = [];
+let winterShowPending = false;
+// Онлайн-заявка, яку клієнт ще не оплатив: в адмінку не потрапляє, доки не оплатять
+// (клієнт бачить її у себе і може оплатити або скасувати).
+const W_ONLINE_PAY = typeof PAY_API!=='undefined' && !!PAY_API;
+const wIsPendingOnline = r => W_ONLINE_PAY && !r.payment && r.source!=='admin' && !r.createdBy;
 let winterRef = null, winterFn = null;
 let winterInited = false;
 
@@ -2161,9 +2168,9 @@ function loadWinterBookings(){
   if(winterRef && winterFn) winterRef.off('value', winterFn);
   winterRef = db.ref(`winterBookings/${date}`);
   winterFn = winterRef.on('value', snap=>{
-    winterRows = [];
-    snap.forEach(c=>{ winterRows.push({key:c.key, ...c.val()}); });
-    winterRows.sort((a,b)=>(a.createdAt||'').localeCompare(b.createdAt||''));
+    winterAllRows = [];
+    snap.forEach(c=>{ winterAllRows.push({key:c.key, ...c.val()}); });
+    winterAllRows.sort((a,b)=>(a.createdAt||'').localeCompare(b.createdAt||''));
     renderWinterTable();
   });
   renderWinterDayBar();
@@ -2173,14 +2180,20 @@ function renderWinterTable(){
   const wrap = $('winterTable');
   const date = $('winterDate').value;
   $('winterListLegend').textContent = `📋 Бронювання за ${formatAdminDate(date)}`;
+  const pendingN = winterAllRows.filter(wIsPendingOnline).length;
+  winterRows = winterShowPending ? winterAllRows : winterAllRows.filter(r=>!wIsPendingOnline(r));
+  const bar = $('winterPendingBar');
+  bar.style.display = pendingN ? 'block' : 'none';
+  bar.innerHTML = pendingN ? `<label style="cursor:pointer"><input type="checkbox" ${winterShowPending?'checked':''} onchange="winterShowPending=this.checked;renderWinterTable()"> Показати неоплачені онлайн-заявки (${pendingN})</label> <span style="color:#999">— клієнт ще не оплатив; у статистику не входять</span>` : '';
 
-  const people   = winterRows.length;
-  const peaceful = winterRows.filter(r=>r.type==='peaceful').length;
-  const predator = winterRows.filter(r=>r.type==='predator').length;
-  const zTotal   = winterRows.reduce((s,r)=>s+(r.zherlytsi||0),0);
-  const sum      = winterRows.reduce((s,r)=>s+(r.payment==='free'?0:(r.price||0)),0);
-  const paid     = winterRows.filter(r=>r.payment).reduce((s,r)=>s+(r.payment==='free'?0:(r.price||0)),0);
-  const unpaid   = winterRows.filter(r=>!r.payment).length;
+  const wStat = winterAllRows.filter(r=>!wIsPendingOnline(r));
+  const people   = wStat.length;
+  const peaceful = wStat.filter(r=>r.type==='peaceful').length;
+  const predator = wStat.filter(r=>r.type==='predator').length;
+  const zTotal   = wStat.reduce((s,r)=>s+(r.zherlytsi||0),0);
+  const sum      = wStat.reduce((s,r)=>s+(r.payment==='free'?0:(r.price||0)),0);
+  const paid     = wStat.filter(r=>r.payment).reduce((s,r)=>s+(r.payment==='free'?0:(r.price||0)),0);
+  const unpaid   = wStat.filter(r=>!r.payment).length;
   $('winterStats').innerHTML = `
     <div class="stat-card"><strong>${people}</strong>людей</div>
     <div class="stat-card"><strong>${peaceful}</strong>🐟 мирна</div>
@@ -2203,6 +2216,7 @@ function renderWinterTable(){
     const created = b.createdAt ? new Date(b.createdAt).toLocaleString('uk-UA',{hour12:false}) : '—';
     const tr = document.createElement('tr');
     if(!b.payment) tr.style.background='#fffbea';
+    if(wIsPendingOnline(b)){ tr.style.background='#f3f3f3'; tr.style.color='#999'; tr.title='Онлайн-заявка: клієнт ще не оплатив'; }
     tr.innerHTML = `
       <td>${i+1}</td>
       <td><strong>${wEsc(b.name)||'—'}</strong>${b.createdBy?'<br><span style="font-size:11px;color:#888">вручну</span>':''}</td>
