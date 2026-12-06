@@ -32,7 +32,11 @@ jobs:
           };
           var TG_BOT_TOKEN = "${{ secrets.TG_BOT_TOKEN }}";
           var TG_ADMIN_IDS = "${{ secrets.TG_ADMIN_IDS }}".split(',');
+          var PAY_API = "${{ secrets.PAY_API_URL }}";
           JSEOF
+
+      - name: Remove non-site files
+        run: rm -rf payments
 
       - uses: actions/configure-pages@v5
 

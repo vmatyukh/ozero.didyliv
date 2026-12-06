@@ -1,0 +1,16 @@
+# Cloudflare Worker для оплати зимової риболовлі (plata by mono).
+# Деплой з цієї папки:  npx wrangler deploy
+# Секрети (не в цьому файлі!):
+#   npx wrangler secret put MONO_TOKEN
+#   npx wrangler secret put FIREBASE_SECRET
+#   npx wrangler secret put TG_BOT_TOKEN
+#   npx wrangler secret put TG_ADMIN_IDS
+name = "ozero-pay"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Адреса бази: Firebase → Realtime Database → посилання вгорі (те саме, що секрет FIREBASE_DATABASE_URL у GitHub)
+FIREBASE_DB_URL = "https://ВСТАВТЕ-АДРЕСУ-БАЗИ.firebasedatabase.app"
+SITE_URL = "https://ozero.didyliv.com.ua"
+ALLOWED_ORIGINS = "https://ozero.didyliv.com.ua"

@@ -2064,6 +2064,7 @@ const W_PAY = {
   transfer: {icon:'🏦', label:'Рахунок ФОП'},
   cash:     {icon:'💵', label:'Готівка'},
   card:     {icon:'💳', label:'Картка'},
+  mono:     {icon:'🟢', label:'mono онлайн', auto:true},   // ставить лише сервер оплати
   free:     {icon:'🆓', label:'Безкоштовно'},
 };
 const W_DOW = ['неділя','понеділок','вівторок','середа','четвер','пʼятниця','субота'];
@@ -2209,7 +2210,7 @@ function renderWinterTable(){
       <td>${t.icon} ${t.name}</td>
       <td>${b.zherlytsi||'—'}</td>
       <td>${b.payment==='free'?'🆓 0':b.price} грн${b.combo?' 🔥':''}</td>
-      <td><button class="w-pay" style="padding:3px 8px;font-size:12px;border-radius:6px;cursor:pointer;background:${b.payment?'#e0f0e0':'#fff3cd'};border:1px solid ${b.payment?'#aad':'#f0c040'}">${pm.icon} ${pm.label}</button></td>
+      <td><button class="w-pay" style="padding:3px 8px;font-size:12px;border-radius:6px;cursor:pointer;background:${b.payment?'#e0f0e0':'#fff3cd'};border:1px solid ${b.payment?'#aad':'#f0c040'}">${pm.icon} ${pm.label}</button>${winterMonoNote(b)}</td>
       <td style="font-size:12px">${created}</td>
       <td style="white-space:nowrap">
         <button class="w-print" style="padding:4px 8px;font-size:12px;border-radius:6px;background:#e0f0e0">🖨️</button>
@@ -2235,6 +2236,14 @@ function renderWinterTable(){
   wrap.appendChild(table);
 }
 
+// Підпис під кнопкою оплати: стан онлайн-рахунку mono
+function winterMonoNote(b){
+  const m = b.mono; if(!m) return '';
+  const st = {created:'рахунок відкрито', processing:'обробляється', hold:'заблоковано', success:'оплачено', failure:'невдала спроба', reversed:'↩️ повернено', expired:'рахунок прострочено'}[m.status] || m.status;
+  if(b.payment==='mono') return `<br><span style="font-size:11px;color:#2e7d32">${b.paidAmount??b.price} грн${m.status==='reversed'?' · ↩️ повернено':''}</span>`;
+  return `<br><span style="font-size:11px;color:#888">mono: ${wEsc(st)}</span>`;
+}
+
 function winterPaymentDialog(b){
   const date = $('winterDate').value;
   const dlg = document.createElement('div');
@@ -2243,7 +2252,8 @@ function winterPaymentDialog(b){
     <h3 style="margin:0 0 6px;color:#005356;font-size:16px">💰 Оплата: ${b.price} грн</h3>
     <p style="margin:0 0 14px;font-size:13px;color:#666">${wEsc(b.name)}</p>
     <div style="display:flex;flex-direction:column;gap:8px">
-      ${Object.entries(W_PAY).map(([k,p])=>`<button data-k="${k}" style="padding:11px;font-size:15px;border:2px solid ${(b.payment||'')===k?'#005356':'#ccc'};border-radius:10px;background:${(b.payment||'')===k?'#e0f0f0':'#fff'};cursor:pointer;font-weight:600">${p.icon} ${p.label}</button>`).join('')}
+      ${b.payment==='mono'?`<p style="margin:0 0 6px;font-size:12px;color:#2e7d32">Оплачено онлайн через mono${b.paidAt?' · '+new Date(b.paidAt).toLocaleString('uk-UA',{hour12:false}):''}.<br>Повернення коштів — у кабінеті web.monobank.ua</p>`:''}
+      ${Object.entries(W_PAY).filter(([k,p])=>!p.auto || b.payment===k).map(([k,p])=>`<button data-k="${k}" style="padding:11px;font-size:15px;border:2px solid ${(b.payment||'')===k?'#005356':'#ccc'};border-radius:10px;background:${(b.payment||'')===k?'#e0f0f0':'#fff'};cursor:pointer;font-weight:600">${p.icon} ${p.label}</button>`).join('')}
       <button data-cancel style="padding:8px;font-size:13px;border-radius:8px;background:#eee;margin-top:4px">Скасувати</button>
     </div></div>`;
   document.body.appendChild(dlg);
